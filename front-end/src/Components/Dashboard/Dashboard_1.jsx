@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import logoIcon from "../../assets/IconeContabilidade.jpeg";
 import "../../Components/CadastroEmpresa/CadastroEmpresa.css";
 import "./Dashboard.css";
+import Armazenamento from "./Armazenamento";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3001";
 
@@ -439,6 +440,8 @@ export default function Dashboard({
             </select>
           </div>
         </section>
+
+        <Armazenamento apiUrl={API_URL} />
 
         {/* Renderização condicional: loading → erro → conteúdo */}
         {loading ? (

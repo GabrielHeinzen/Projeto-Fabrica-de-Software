@@ -21,7 +21,7 @@ async function authorize() {
   if (!access_token) throw new Error("Autorização inválida");
   return async (url, options = {}) => {
     const result = await fetch(url, {
-      ...options, signal: AbortSignal.timeout(90000),
+      ...options, signal: options.signal ?? AbortSignal.timeout(90000),
       headers: { ...options.headers, Authorization: "Bearer " + access_token },
     });
     if (!result.ok) throw Object.assign(new Error("Drive HTTP " + result.status), { status: result.status });
@@ -201,4 +201,28 @@ async function trash(id, company, beforeMove) {
   return true;
 }
 
-module.exports = { reserveId, inspect, upload, download, inventory, state, trash };
+// A cota é da conta conectada, ou da organização quando o espaço é compartilhado.
+function quotaBytes(value) {
+  if (typeof value !== "string" || !/^\d+$/.test(value) || !Number.isFinite(Number(value)))
+    throw new Error("Cota inválida");
+  return Number(value);
+}
+
+async function storageQuota() {
+  const request = await authorize();
+  const response = await request(
+    "https://www.googleapis.com/drive/v3/about?fields=storageQuota(usage,limit)",
+    { signal: AbortSignal.timeout(10000) },
+  );
+  const { storageQuota: quota } = await response.json();
+  const usado = quotaBytes(quota?.usage);
+  const limite = quota.limit == null ? null : quotaBytes(quota.limit);
+  if (limite === null) return { usado, limite, livre: null, percentual: null, nivel: null };
+
+  // Truncar evita mostrar 80% ou 95% antes de cruzar o limite do alerta.
+  const percentual = limite === 0 ? 100 : Number(BigInt(quota.usage) * 1000n / BigInt(quota.limit)) / 10;
+  const nivel = percentual >= 95 ? "critico" : percentual >= 80 ? "atencao" : "normal";
+  return { usado, limite, livre: Math.max(0, limite - usado), percentual, nivel };
+}
+
+module.exports = { storageQuota, reserveId, inspect, upload, download, inventory, state, trash };
