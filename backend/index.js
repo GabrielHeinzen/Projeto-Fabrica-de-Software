@@ -130,7 +130,9 @@ db.getConnection((erro, conexao) => {
 
 // Configuração do serviço responsável pelo envio automático
 // de notificações por e-mail aos usuários do sistema.
-const driveSync = sync.createSync(db.promise(), drive);
+const { createRecovery } = require("./services/uploadRecovery");
+const recovery = createRecovery(db.promise(), drive);
+const driveSync = sync.createSync(db.promise(), drive, recovery);
 const transporter = nodemailer.createTransport({
   service: "gmail",
   auth: {
@@ -791,67 +793,26 @@ app.post("/empresa/:id/documentos", autenticarToken, contadorAtivo, validarUploa
         timeZone: "America/Sao_Paulo",
       });
 
-      const mesReferenciaFormatado = `${competencia}-01`;
-
-      const nomeArquivo = req.file ? req.file.originalname : null;
-
-      let urlArquivo = null;
-      if (req.file) {
-        try {
-          urlArquivo = "drive:" + await drive.upload(req.file, id, competencia, id_tipo_documento, resultadoDocumento[0]);
-        } catch {
-          return res.status(502).json({ mensagem: "Não foi possível salvar no Google Drive. Verifique a conexão e o espaço disponível." });
-        }
+      try {
+        const idEnvio = await recovery.send({
+          file: req.file, company: id, type: id_tipo_documento, month: competencia,
+          day: hoje, names: resultadoDocumento[0], key: req.body.operacao,
+        });
+        return res.json({
+          sucesso: true, id_envio: idEnvio, id_empresa: id, id_tipo_documento,
+          mensagem: req.file ? "Documento enviado com sucesso" : "Documento registrado sem anexo",
+          status: "ENVIADO", possui_anexo: Boolean(req.file),
+        });
+      } catch (err) {
+        if (err.invalid) return res.status(400).json({ mensagem: err.message });
+        console.error("Falha no registro do envio", err.code || err.status);
+        return res.status(503).json({
+          sucesso: false,
+          mensagem: err.stored
+            ? "Arquivo salvo no Drive. O registro será tentado novamente na sincronização. Não selecione outra cópia."
+            : "Envio não confirmado. Tente novamente mantendo a mesma seleção.",
+        });
       }
-
-      const sqlEnvio = `
-          INSERT INTO envio_documento
-          (
-            mes_referencia,
-            data_envio,
-            status,
-            id_cliente,
-            id_tipo_documento,
-            nome_arquivo,
-            url_arquivo
-          )
-          VALUES (?, ?, 'ENVIADO', ?, ?, ?, ?)
-        `;
-
-      db.query(
-        sqlEnvio,
-        [
-          mesReferenciaFormatado,
-          hoje,
-          id,
-          id_tipo_documento,
-          nomeArquivo,
-          urlArquivo,
-        ],
-        (erroEnvio, resultadoEnvio) => {
-          if (erroEnvio) {
-            // Uma falha de rede pode ocorrer depois do commit. Não apagar o original às cegas.
-            console.error("Conferir envio no Drive e TiDB", urlArquivo, erroEnvio.code);
-
-            return res.status(500).json({
-              sucesso: false,
-              mensagem: "Erro ao registrar envio do documento",
-            });
-          }
-
-          return res.json({
-            sucesso: true,
-            mensagem: req.file
-              ? "Documento enviado com sucesso"
-              : "Documento registrado sem anexo",
-            id_envio: resultadoEnvio.insertId,
-            id_empresa: id,
-            id_tipo_documento,
-            status: "ENVIADO",
-            possui_anexo: Boolean(req.file),
-          });
-        },
-      );
     },
   );
 });
