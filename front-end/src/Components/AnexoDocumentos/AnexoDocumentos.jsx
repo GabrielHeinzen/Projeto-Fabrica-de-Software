@@ -181,6 +181,7 @@ function AnexoDocumentos({ userName = "Usuario", onLogout, onNavigate }) {
           `${apiBaseUrl}/empresa/${empresaSelecionada.id_cliente}/documentos`,
           {
             method: "POST",
+            headers: { Authorization: `Bearer ${JSON.parse(localStorage.getItem("authUser") || "{}")?.token || ""}` },
             body: formData,
           },
         );
@@ -189,7 +190,8 @@ function AnexoDocumentos({ userName = "Usuario", onLogout, onNavigate }) {
           const erroBackend = await resposta.json().catch(() => null);
 
           throw new Error(
-            erroBackend?.erro ||
+            erroBackend?.mensagem ||
+              erroBackend?.erro ||
               erroBackend?.message ||
               "Erro ao enviar documento",
           );
