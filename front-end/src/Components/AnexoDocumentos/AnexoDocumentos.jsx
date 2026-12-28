@@ -3,6 +3,12 @@ import { useToast } from "../Toast/ToastProvider";
 import logoIcon from "../../assets/IconeContabilidade.jpeg";
 import "./AnexoDocumentos.css";
 
+function arquivoPermitido({ name, type }) {
+  if (/\.pdf$/i.test(name)) return !type || type === "application/pdf";
+  if (/\.jpe?g$/i.test(name)) return !type || type === "image/jpeg";
+  return false;
+}
+
 function AnexoDocumentos({ userName = "Usuario", onLogout, onNavigate }) {
   const { showToast } = useToast();
 
@@ -436,10 +442,20 @@ function AnexoDocumentos({ userName = "Usuario", onLogout, onNavigate }) {
                           <input
                             type="file"
                             hidden
-                            accept="image/*,.pdf"
+                            accept=".pdf,.jpg,.jpeg,application/pdf,image/jpeg"
                             onChange={(e) => {
                               const arquivo = e.target.files[0];
                               if (!arquivo) return;
+
+                              if (!arquivoPermitido(arquivo)) {
+                                e.target.value = "";
+                                showToast(
+                                  "Selecione um arquivo PDF, JPG ou JPEG.",
+                                  "error",
+                                  { title: "Formato inválido" },
+                                );
+                                return;
+                              }
 
                               setArquivosSelecionados((prev) => ({
                                 ...prev,
