@@ -58,21 +58,15 @@ function autenticarToken(req, res, next) {
   }
 }
 
-// Acesso explícito por contador e empresa até existir uma tabela de permissões.
-// Exemplo de ANEXOS_ACESSO no Render: {"3":[12,15],"8":[15]}
-function empresasPermitidas(req, res, next) {
-  let ids;
-  try {
-    ids = JSON.parse(process.env.ANEXOS_ACESSO || "{}")[String(req.usuario.id)];
-  } catch {
-    return res.status(503).json({ mensagem: "Configuração de anexos inválida" });
-  }
-  if (!Array.isArray(ids) || !ids.length || !ids.every(id => Number.isSafeInteger(id) && id > 0)
-      || (req.params.id && !ids.includes(Number(req.params.id)))) {
-    return res.status(403).json({ mensagem: "Sem permissão para estes documentos" });
-  }
-  req.empresas = ids;
-  next();
+// O escritório compartilha todas as empresas. Uma conta removida perde
+// acesso mesmo que seu JWT ainda não tenha expirado.
+function contadorAtivo(req, res, next) {
+  if (!req.usuario?.id) return res.status(401).json({ mensagem: "Sessão inválida" });
+  db.query("SELECT 1 FROM contador WHERE id_contador = ? LIMIT 1", [req.usuario.id], (err, rows) => {
+    if (err) return res.status(500).json({ mensagem: "Erro ao validar a conta" });
+    if (!rows.length) return res.status(401).json({ mensagem: "Conta não encontrada" });
+    next();
+  });
 }
 
 const receber = multer({
@@ -151,7 +145,10 @@ app.get("/", (req, res) => {
 // Realiza a autenticação dos usuários cadastrados,
 // validando as credenciais e retornando um token JWT.
 app.post("/login", (req, res) => {
-  const { email, senha } = req.body;
+  const { email, senha } = req.body || {};
+  if (typeof email !== "string" || typeof senha !== "string" || !email.trim() || !senha) {
+    return res.status(400).json({ sucesso: false, mensagem: "Informe e-mail e senha" });
+  }
 
   const sql = `
     SELECT * FROM contador
@@ -193,7 +190,7 @@ app.post("/login", (req, res) => {
 
 // Efetua o cadastro de novos contadores,
 // verificando previamente se o e-mail já existe.
-app.post("/register", (req, res) => {
+app.post("/register", autenticarToken, contadorAtivo, (req, res) => {
   const { nome, email, senha, telefone } = req.body;
 
   if (!nome || !email || !senha) {
@@ -252,7 +249,7 @@ app.post("/register", (req, res) => {
 
 // Rotas responsáveis pelo gerenciamento dos contadores,
 // permitindo consultar, editar e remover usuários.
-app.get("/contador", (req, res) => {
+app.get("/contador", autenticarToken, contadorAtivo, (req, res) => {
   const sql = `
     SELECT id_contador, Nome AS nome, email, telefone
     FROM contador
@@ -272,7 +269,7 @@ app.get("/contador", (req, res) => {
   });
 });
 
-app.get("/contador/:id", (req, res) => {
+app.get("/contador/:id", autenticarToken, contadorAtivo, (req, res) => {
   const { id } = req.params;
 
   const sql = `
@@ -305,7 +302,7 @@ app.get("/contador/:id", (req, res) => {
   });
 });
 
-app.delete("/contador/:id", (req, res) => {
+app.delete("/contador/:id", autenticarToken, contadorAtivo, (req, res) => {
   const { id } = req.params;
 
   const sql = "DELETE FROM contador WHERE id_contador = ?";
@@ -333,7 +330,7 @@ app.delete("/contador/:id", (req, res) => {
   });
 });
 
-app.put("/contador/:id", (req, res) => {
+app.put("/contador/:id", autenticarToken, contadorAtivo, (req, res) => {
   const { id } = req.params;
   const { nome, email, telefone, senha } = req.body;
 
@@ -732,7 +729,7 @@ const { calcularProximoVencimento } = require("./utils/periodicidade");
 // Recebe o upload do documento enviado pela empresa,
 // registra as informações do arquivo e grava o envio
 // na base de dados.
-app.post("/empresa/:id/documentos", autenticarToken, empresasPermitidas, validarUpload, (req, res) => {
+app.post("/empresa/:id/documentos", autenticarToken, contadorAtivo, validarUpload, (req, res) => {
   const { id } = req.params;
   const { id_tipo_documento, competencia } = req.body;
 
@@ -1371,12 +1368,12 @@ const PORT = process.env.PORT || 3001;
 
 // Lista todos os documentos enviados pelas empresas,
 // permitindo a consulta dos anexos registrados.
-app.get("/documentos-recebidos/:envio/arquivo", autenticarToken, empresasPermitidas, async (req, res) => {
+app.get("/documentos-recebidos/:envio/arquivo", autenticarToken, contadorAtivo, async (req, res) => {
   if (!/^[1-9]\d*$/.test(req.params.envio)) return res.sendStatus(400);
   try {
     const [rows] = await db.promise().query(
-      "SELECT id_cliente, url_arquivo FROM envio_documento WHERE id_envio = ? AND id_cliente IN (?)",
-      [req.params.envio, req.empresas],
+      "SELECT id_cliente, url_arquivo FROM envio_documento WHERE id_envio = ?",
+      [req.params.envio],
     );
     const doc = rows[0];
     if (!doc?.url_arquivo) return res.sendStatus(404);
@@ -1400,7 +1397,7 @@ app.get("/documentos-recebidos/:envio/arquivo", autenticarToken, empresasPermiti
   }
 });
 
-app.get("/documentos-recebidos", autenticarToken, empresasPermitidas, (req, res) => {
+app.get("/documentos-recebidos", autenticarToken, contadorAtivo, (req, res) => {
   const sql = `
     SELECT
       ed.id_envio,
@@ -1413,11 +1410,11 @@ app.get("/documentos-recebidos", autenticarToken, empresasPermitidas, (req, res)
       ON ec.id_cliente = ed.id_cliente
     INNER JOIN tipo_documento td
       ON td.id_tipo_documento = ed.id_tipo_documento
-    WHERE ed.url_arquivo IS NOT NULL AND ed.id_cliente IN (?)
+    WHERE ed.url_arquivo IS NOT NULL
     ORDER BY ed.data_envio DESC
   `;
 
-  db.query(sql, [req.empresas], (err, result) => {
+  db.query(sql, (err, result) => {
     if (err) {
       console.error(err);
 
