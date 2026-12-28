@@ -33,7 +33,7 @@ function flags(previous, state) {
 const select = `SELECT ed.id_envio, ed.id_cliente, ed.url_arquivo, ad.lixeira, ad.indisponivel
   FROM envio_documento ed ${joinState("ed")}`;
 
-function createSync(db, drive) {
+function createSync(db, drive, recovery) {
   let running = false;
   const touched = new Set();
 
@@ -58,8 +58,14 @@ function createSync(db, drive) {
     running = true;
     try {
       const [docs] = await db.query(select + " WHERE ed.url_arquivo LIKE 'drive:%'");
-      if (!docs.length) return;
+      // Uma fila indisponível não impede conferir os anexos já existentes.
+      const jobs = recovery ? await recovery.listPending().catch(err => {
+        console.error("Falha ao consultar envio_drive_operacao", err.code);
+        return [];
+      }) : [];
+      if (!docs.length && !jobs.length) return;
       const items = await drive.inventory();
+      if (jobs.length) await recovery.recover(jobs, items);
       let unavailable = 0;
       for (const doc of docs) {
         const item = items.get(doc.url_arquivo.slice(6));
