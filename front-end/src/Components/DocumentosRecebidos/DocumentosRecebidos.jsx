@@ -19,6 +19,28 @@ function DocumentosRecebidos({ userName = 'Usuario', onLogout, onNavigate }) {
     const { showToast } = useToast();
     const [documentos, setDocumentos] = useState([]);
 
+    const visualizar = async (id) => {
+        const aba = window.open('about:blank', '_blank');
+        if (!aba) return showToast('Permita abrir uma nova aba para visualizar o arquivo.', 'error');
+        aba.opener = null;
+        try {
+            const token = JSON.parse(localStorage.getItem('authUser') || '{}')?.token;
+            const resposta = await fetch(`${getApiBaseUrl()}/documentos-recebidos/${id}/arquivo`, {
+                headers: { Authorization: `Bearer ${token}` }
+            });
+            const tipo = resposta.headers.get('content-type')?.split(';')[0];
+            if (!resposta.ok || !['application/pdf', 'image/jpeg'].includes(tipo)) {
+                throw new Error();
+            }
+            const url = URL.createObjectURL(await resposta.blob());
+            aba.location.replace(url);
+            setTimeout(() => URL.revokeObjectURL(url), 120000);
+        } catch {
+            aba.close();
+            showToast('Arquivo indisponível ou acesso negado.', 'error');
+        }
+    };
+
     // useCallback estabiliza a referência da função para o useEffect não entrar em loop
     const carregarDocumentos = useCallback(async () => {
         const authUser = JSON.parse(localStorage.getItem('authUser') || '{}');
@@ -32,7 +54,7 @@ function DocumentosRecebidos({ userName = 'Usuario', onLogout, onNavigate }) {
             });
 
             const dados = await resposta.json().catch(() => []);
-            if (!resposta.ok) { console.error('Erro ao buscar documentos:', dados); return; }
+            if (!resposta.ok) { setDocumentos([]); showToast(dados.mensagem || 'Erro ao buscar documentos.', 'error'); return; }
 
              // Normaliza os campos retornados pela API para o padrão do componente
             const documentosFormatados = Array.isArray(dados) ? dados.map((doc) => ({
@@ -40,7 +62,6 @@ function DocumentosRecebidos({ userName = 'Usuario', onLogout, onNavigate }) {
                 empresa: doc.razao_social,
                 documento: doc.documento,
                 arquivo: doc.nome_arquivo,
-                url: doc.url_arquivo, // caminho relativo usado para montar o link de download
                 data: doc.data_envio
 
             })) : [];
@@ -49,7 +70,7 @@ function DocumentosRecebidos({ userName = 'Usuario', onLogout, onNavigate }) {
         } catch (erro) {
             console.error('Erro ao conectar para buscar documentos:', erro);
         }
-    }, []);
+    }, [showToast]);
 
     useEffect(() => { carregarDocumentos(); }, [carregarDocumentos]);
 
@@ -127,14 +148,11 @@ function DocumentosRecebidos({ userName = 'Usuario', onLogout, onNavigate }) {
                                     <div className="empresa-doc-actions">
                                         <span className="empresa-status">Recebido</span>
 
-                                        <a
-                                            href={`${getApiBaseUrl()}${doc.url}`}
-                                            target="_blank"
-                                            rel="noreferrer"
+                                        <button type="button" onClick={() => visualizar(doc.id)}
                                             className="empresa-primary"
                                         >
                                             Visualizar
-                                        </a>
+                                        </button>
                                     </div>
                                 </li>
                             ))}
