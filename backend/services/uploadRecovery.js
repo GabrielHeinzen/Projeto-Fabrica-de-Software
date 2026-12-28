@@ -1,0 +1,134 @@
+const { createHash, randomUUID } = require("node:crypto");
+
+// A operação é gravada ANTES do upload. O conteúdo binário nunca vai para o banco.
+const schema = `CREATE TABLE IF NOT EXISTS envio_drive_operacao (
+  operacao CHAR(36) PRIMARY KEY,
+  drive_id VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+  id_cliente BIGINT NOT NULL,
+  id_tipo_documento BIGINT NOT NULL,
+  competencia CHAR(7) NOT NULL,
+  dia CHAR(10) NOT NULL,
+  nome_original VARCHAR(255) NOT NULL,
+  resumo CHAR(64) NOT NULL,
+  id_envio BIGINT NULL,
+  criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX pendencias (id_envio)
+)`;
+
+const insert = `INSERT INTO envio_documento
+  (mes_referencia, data_envio, status, id_cliente, id_tipo_documento, nome_arquivo, url_arquivo)
+  VALUES (?, ?, 'ENVIADO', ?, ?, ?, ?)`;
+const find = "SELECT * FROM envio_drive_operacao WHERE operacao = ?";
+const pending = "SELECT * FROM envio_drive_operacao WHERE id_envio IS NULL";
+
+function matches(op, item, drive) {
+  return item?.id === op.drive_id && drive.state(item, op.id_cliente) === "DISPONIVEL" &&
+    item.appProperties.operacao === op.operacao &&
+    item.appProperties.competencia === op.competencia &&
+    item.appProperties.tipo === String(op.id_tipo_documento);
+}
+
+function createRecovery(pool, drive) {
+  let ready = false;
+  async function ensure() {
+    if (ready) return;
+    try {
+      await pool.query("SELECT operacao FROM envio_drive_operacao LIMIT 0");
+    } catch (err) {
+      if (err.errno !== 1146) throw err;
+      await pool.query(schema);
+    }
+    ready = true;
+  }
+
+  // Bloqueio curto, sem chamadas ao Google dentro da transação.
+  async function finish(key) {
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      const [[op]] = await conn.query(find + " FOR UPDATE", [key]);
+      if (!op) throw new Error("Operação ausente");
+      let id = op.id_envio;
+      if (!id) {
+        const [result] = await conn.query(insert, [
+          op.competencia + "-01", op.dia, op.id_cliente, op.id_tipo_documento,
+          op.nome_original, "drive:" + op.drive_id,
+        ]);
+        id = result.insertId;
+        await conn.query("UPDATE envio_drive_operacao SET id_envio = ? WHERE operacao = ?", [id, key]);
+      }
+      await conn.commit();
+      return id;
+    } catch (err) {
+      await conn.rollback().catch(() => {});
+      throw err;
+    } finally {
+      conn.release();
+    }
+  }
+
+  async function send({ file, company, type, month, day, names, key = randomUUID() }) {
+    if (!file) {
+      const [result] = await pool.query(insert, [month + "-01", day, company, type, null, null]);
+      return result.insertId;
+    }
+    if (typeof key !== "string" || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(key))
+      throw Object.assign(new Error("Identificador inválido"), { invalid: true });
+    if (file.originalname.length > 255)
+      throw Object.assign(new Error("Nome de arquivo muito longo"), { invalid: true });
+    await ensure();
+    const digest = createHash("sha256").update(file.buffer).digest("hex");
+    let [[op]] = await pool.query(find, [key]);
+    if (!op) {
+      const id = await drive.reserveId();
+      try {
+        await pool.query(`INSERT INTO envio_drive_operacao
+          (operacao,drive_id,id_cliente,id_tipo_documento,competencia,dia,nome_original,resumo)
+          VALUES (?,?,?,?,?,?,?,?)`, [key,id,company,type,month,day,file.originalname,digest]);
+      } catch (err) {
+        if (err.errno !== 1062) throw err;
+      }
+      [[op]] = await pool.query(find, [key]);
+    }
+    if (!op || op.resumo !== digest || op.competencia !== month || op.nome_original !== file.originalname ||
+        String(op.id_cliente) !== company || String(op.id_tipo_documento) !== type)
+      throw Object.assign(new Error("A seleção mudou. Selecione o arquivo novamente."), { invalid: true });
+    if (op.id_envio) return op.id_envio;
+    try {
+      const id = await drive.upload(file, company, month, type, names, op);
+      if (id !== op.drive_id) throw new Error("ID inesperado");
+    } catch (err) {
+      // Resposta perdida ou repetição: verificar a identidade antes de concluir.
+      const item = await drive.inspect(op.drive_id).catch(() => null);
+      if (!matches(op, item, drive)) throw err;
+    }
+    try {
+      return await finish(key);
+    } catch (err) {
+      // Se o COMMIT chegou ao TiDB mas a resposta se perdeu, basta reler o recibo.
+      const [[receipt]] = await pool.query(find, [key]).catch(() => [[]]);
+      if (receipt?.id_envio) return receipt.id_envio;
+      throw Object.assign(err, { stored: true });
+    }
+  }
+
+  async function listPending() {
+    await ensure();
+    const [rows] = await pool.query(pending);
+    return rows;
+  }
+
+  async function recover(rows, inventory) {
+    for (const op of rows) {
+      if (!matches(op, inventory.get(op.drive_id), drive)) continue;
+      try {
+        await finish(op.operacao);
+      } catch (err) {
+        console.error("Registro de anexo pendente", op.operacao, err.code);
+      }
+    }
+  }
+  return { send, listPending, recover };
+}
+
+module.exports = { createRecovery, schema };

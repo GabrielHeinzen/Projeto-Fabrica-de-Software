@@ -1,6 +1,6 @@
 # Anexos privados no Meu Drive (homologação)
 
-Esta branch usa a API REST v3 com fetch nativo do Node 22+. Não exige pacote novo nem alteração na tabela. O TiDB mantém o nome original e a referência drive:ID em envio_documento.url_arquivo. A pasta privada Sistema Contabil é criada pelo app no primeiro upload, seguida de código e razão social, ano e mês. Exemplo: `Sistema Contabil/0015 - Empresa Exemplo LTDA/2026/12/DCTF_12-2026_001.pdf`. No próximo envio, a pasta antiga `Empresa 15` é atualizada no mesmo local. Arquivos antigos não são renomeados. A sequência considera o maior sufixo correspondente presente na pasta, compartilhado por PDF e JPG, e as reservas recentes da instância. Pode haver lacunas ou números repetidos entre instâncias. Cada envio cria um arquivo com ID próprio. Não compartilhe a pasta por link.
+Esta branch usa a API REST v3 com fetch nativo do Node 22+. Preserva a estrutura de envio_documento e utiliza tabelas auxiliares. O TiDB mantém o nome original e a referência drive:ID em envio_documento.url_arquivo. A pasta privada Sistema Contabil é criada pelo app no primeiro upload, seguida de código e razão social, ano e mês. Exemplo: `Sistema Contabil/0015 - Empresa Exemplo LTDA/2026/12/DCTF_12-2026_001.pdf`. No próximo envio, a pasta antiga `Empresa 15` é atualizada no mesmo local. Arquivos antigos não são renomeados. A sequência considera o maior sufixo correspondente presente na pasta, compartilhado por PDF e JPG, e as reservas recentes da instância. Pode haver lacunas ou números repetidos entre instâncias. Cada envio cria um arquivo com ID próprio. Não compartilhe a pasta por link.
 
 ## Configurar sem afetar a produção
 
@@ -41,3 +41,22 @@ A tabela anexo_drive_auditoria é criada sob demanda na primeira solicitação q
 O envio original fica no histórico. Ao restaurar o arquivo na lixeira do Drive, clique em Verificar novamente ou aguarde a conferência agendada. A restauração depende da disponibilidade do arquivo na lixeira. O dashboard reflete a mudança na próxima consulta.
 
 Teste com dados fictícios: cancelar, confirmar, recarregar o painel, restaurar pelo Drive e verificar novamente. Execute node --test backend/test/*.test.js na raiz para os testes simulados.
+
+## Recuperação de novos envios interrompidos
+
+O backend cria envio_drive_operacao sob demanda. Se o usuário do banco não tem permissão CREATE, execute previamente o schema em services/uploadRecovery.js. Falhas na reserva impedem o upload e não desativam a leitura dos documentos anteriores. A tabela guarda o ID reservado no Drive, a chave da operação, empresa, tipo, competência, data, nome original, resumo SHA-256 e, ao concluir, o ID do envio. Não há cópia dos bytes no banco.
+
+1. A tela atribui uma chave por arquivo selecionado. Ao repetir a mesma seleção, reaproveita a chave. Recarregar ou selecionar novamente cria outra operação. Clientes antigos sem chave recebem uma chave gerada pelo servidor por requisição.
+2. A API reserva o ID do Drive e registra a intenção no banco antes de enviar o conteúdo. Repetições da mesma operação usam o mesmo ID. Um envio sem anexo continua independente do Drive.
+3. A gravação do envio e do recibo usa uma transação curta com bloqueio da operação. Se a resposta se perder, a API consulta o recibo e nunca remove o arquivo para compensar.
+4. Ao iniciar e a cada 30 minutos com o servidor ativo, a sincronização confere operações sem recibo, mesmo quando ainda não existe nenhum envio concluído. Só conclui arquivos acessíveis fora da lixeira com o ID reservado e os metadados correspondentes. Não importa automaticamente arquivos antigos nem itens criados manualmente no Drive.
+5. Quando o conteúdo não chegou ao Drive, o servidor não tem os bytes para reenviar. Tente de novo mantendo a seleção. Se a página foi fechada, confira Documentos Recebidos e o Drive antes de criar outro envio. Pedidos sem arquivo ou com dados divergentes permanecem pendentes para revisão. Não há expurgo automático de recibos ou tentativas.
+
+Consulta de suporte, sem dados de conteúdo:
+
+```sql
+SELECT operacao, id_cliente, id_tipo_documento, competencia, criado_em
+FROM envio_drive_operacao WHERE id_envio IS NULL ORDER BY criado_em;
+```
+
+Para testes locais use Node 24 e `node --test backend/test/*.test.js`. Os testes de recuperação usam SQLite em memória como simulação, sem reproduzir o bloqueio real do TiDB. Em homologação, valide com PDF e JPEG fictícios e confira o ID do recibo após o envio.
