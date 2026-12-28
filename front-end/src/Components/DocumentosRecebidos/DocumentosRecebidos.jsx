@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useToast } from '../Toast/ToastProvider';
 import logoIcon from '../../assets/IconeContabilidade.jpeg';
 import './DocumentosRecebidos.css';
@@ -19,8 +19,37 @@ function DocumentosRecebidos({ userName = 'Usuario', onLogout, onNavigate }) {
     const { showToast } = useToast();
     const [documentos, setDocumentos] = useState([]);
 
+    const dialogo = useRef(null);
+    const [alvo, setAlvo] = useState(null);
+    const [movendo, setMovendo] = useState(false);
+
     const atualizarEstado = (id, estado) => {
         setDocumentos(lista => lista.map(doc => doc.id === id ? { ...doc, estado } : doc));
+    };
+
+    const excluir = async () => {
+        if (!alvo || movendo) return;
+        setMovendo(true);
+        try {
+            const token = JSON.parse(localStorage.getItem('authUser') || '{}')?.token;
+            const resposta = await fetch(`${getApiBaseUrl()}/documentos-recebidos/${alvo.id}/lixeira`, {
+                method: 'POST',
+                headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ confirmar: true }),
+            });
+            const dados = await resposta.json().catch(() => ({}));
+            if (resposta.ok && dados.estado === 'LIXEIRA') {
+                atualizarEstado(alvo.id, dados.estado);
+                showToast(dados.mensagem, dados.aviso ? 'info' : 'success');
+            } else {
+                showToast(dados.mensagem || 'Não foi possível confirmar a exclusão.', 'error');
+            }
+        } catch {
+            showToast('Conexão interrompida. Confira o Drive antes de tentar novamente.', 'error');
+        } finally {
+            dialogo.current?.close();
+            setMovendo(false);
+        }
     };
 
     const visualizar = async (id) => {
@@ -78,6 +107,8 @@ function DocumentosRecebidos({ userName = 'Usuario', onLogout, onNavigate }) {
                 empresa: doc.razao_social,
                 documento: doc.documento,
                 arquivo: doc.nome_arquivo,
+                noDrive: Number(doc.no_drive) === 1,
+                competencia: doc.mes_referencia?.slice(0, 7).split('-').reverse().join('/'),
                 estado: doc.estado || 'RECEBIDO',
                 data: doc.data_envio
 
@@ -158,11 +189,12 @@ function DocumentosRecebidos({ userName = 'Usuario', onLogout, onNavigate }) {
                                         <span>Empresa: {doc.empresa}</span>
 
                                         <span>Arquivo: {doc.arquivo}</span>
+                                        {doc.competencia && <span>Competência: {doc.competencia}</span>}
 
                                         <span>Enviado em: {formatarData(doc.data)}</span>
                                     </div>
 
-                                    <div className="empresa-doc-actions">
+                                    <div className="empresa-doc-actions recebidos-acoes">
                                         <span className="empresa-status">
                                             {doc.estado === 'LIXEIRA' ? 'Na lixeira do Drive'
                                                 : doc.estado === 'INDISPONIVEL' ? 'Indisponível' : 'Recebido'}
@@ -173,10 +205,35 @@ function DocumentosRecebidos({ userName = 'Usuario', onLogout, onNavigate }) {
                                         >
                                             {doc.estado === 'RECEBIDO' ? 'Visualizar' : 'Verificar novamente'}
                                         </button>
+                                        {doc.noDrive && doc.estado === 'RECEBIDO' && (
+                                            <button type="button" className="recebidos-excluir"
+                                                onClick={() => {
+                                                    setAlvo(doc);
+                                                    dialogo.current.showModal();
+                                                }}>
+                                                Excluir
+                                            </button>
+                                        )}
                                     </div>
                                 </li>
                             ))}
                         </ul>
+                        <dialog ref={dialogo} className="recebidos-confirmacao"
+                            aria-labelledby="titulo-lixeira" onClose={() => setAlvo(null)}
+                            onCancel={e => { if (movendo) e.preventDefault(); }}>
+                            <h2 id="titulo-lixeira">Mover anexo para a lixeira?</h2>
+                            <p><strong>{alvo?.documento} · {alvo?.competencia}</strong><br />
+                                {alvo?.empresa}<br />{alvo?.arquivo}</p>
+                            <p>O arquivo irá para a lixeira do Google Drive. Se for o último envio válido,
+                                a obrigação voltará a ficar pendente. A restauração é feita pelo Drive.</p>
+                            <div>
+                                <button type="button" disabled={movendo}
+                                    onClick={() => dialogo.current.close()}>Cancelar</button>
+                                <button type="button" disabled={movendo} onClick={excluir}>
+                                    {movendo ? 'Movendo…' : 'Mover para a lixeira'}
+                                </button>
+                            </div>
+                        </dialog>
                     </section>
                 </div>
             </div>
