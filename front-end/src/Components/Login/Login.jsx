@@ -102,6 +102,11 @@ function Login({ onLoginSuccess }) {
         <button type="submit">Entrar</button>
 
       </form>
+      <nav className="contabil-links" aria-label="Informações do sistema">
+        <a href="/sobre">Sobre</a>
+        <a href="/privacidade">Privacidade</a>
+        <a href="/termos">Termos de Uso</a>
+      </nav>
     </div>
   );
 }
