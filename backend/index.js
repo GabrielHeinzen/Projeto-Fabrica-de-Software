@@ -4,7 +4,8 @@
 const express = require("express");
 const cors = require("cors");
 const mysql = require("mysql2");
-const fs = require("fs");
+const drive = require("./services/drive");
+const { pipeline } = require("node:stream/promises");
 const multer = require("multer");
 const path = require("path");
 const jwt = require("jsonwebtoken");
@@ -57,47 +58,42 @@ function autenticarToken(req, res, next) {
   }
 }
 
-// Disponibiliza a pasta de uploads para acesso aos arquivos
-// enviados pelos usuários através da API.
-app.use("/uploads", express.static("uploads"));
-
-// Cria automaticamente a pasta de armazenamento dos arquivos,
-// caso ela ainda não exista no servidor.
-if (!fs.existsSync("uploads")) {
-  fs.mkdirSync("uploads");
+// Acesso explícito por contador e empresa até existir uma tabela de permissões.
+// Exemplo de ANEXOS_ACESSO no Render: {"3":[12,15],"8":[15]}
+function empresasPermitidas(req, res, next) {
+  let ids;
+  try {
+    ids = JSON.parse(process.env.ANEXOS_ACESSO || "{}")[String(req.usuario.id)];
+  } catch {
+    return res.status(503).json({ mensagem: "Configuração de anexos inválida" });
+  }
+  if (!Array.isArray(ids) || !ids.length || !ids.every(id => Number.isSafeInteger(id) && id > 0)
+      || (req.params.id && !ids.includes(Number(req.params.id)))) {
+    return res.status(403).json({ mensagem: "Sem permissão para estes documentos" });
+  }
+  req.empresas = ids;
+  next();
 }
 
-// Define como os arquivos enviados serão armazenados,
-// gerando um nome único para evitar conflitos entre uploads.
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, "uploads/");
-  },
-  filename: (req, file, cb) => {
-    const nomeUnico = Date.now() + "-" + file.originalname;
-    cb(null, nomeUnico);
-  },
-});
+const receber = multer({
+  storage: multer.memoryStorage(),
+  limits: { files: 1, fileSize: 25 * 1024 * 1024, fields: 3, fieldSize: 1024 },
+}).single("documento");
 
-// Valida os tipos de arquivos permitidos para upload,
-// aceitando apenas formatos suportados pelo sistema.
-const fileFilter = (req, file, cb) => {
-  const tiposPermitidos = ["application/pdf", "image/jpeg"];
-
-  if (tiposPermitidos.includes(file.mimetype)) {
-    cb(null, true);
-  } else {
-    cb(new Error("Apenas PDF e JPG são permitidos"));
-  }
-};
-
-const upload = multer({
-  storage,
-  fileFilter,
-  limits: {
-    fileSize: 25 * 1024 * 1024,
-  },
-});
+function validarUpload(req, res, next) {
+  receber(req, res, (err) => {
+    if (err) return res.status(400).json({ mensagem: "Envie um arquivo de até 25 MB." });
+    const f = req.file;
+    if (f) {
+      const pdf = f.mimetype === "application/pdf" && /\.pdf$/i.test(f.originalname) &&
+        f.buffer.subarray(0, 5).equals(Buffer.from("%PDF-"));
+      const jpg = f.mimetype === "image/jpeg" && /\.jpe?g$/i.test(f.originalname) &&
+        f.buffer.subarray(0, 3).equals(Buffer.from([255, 216, 255]));
+      if (!pdf && !jpg) return res.status(400).json({ mensagem: "Envie um PDF ou JPG válido." });
+    }
+    next();
+  });
+}
 
 // Realiza a conexão com o banco de dados ao iniciar a API,
 // exibindo uma mensagem de sucesso ou erro no console.
@@ -736,18 +732,18 @@ const { calcularProximoVencimento } = require("./utils/periodicidade");
 // Recebe o upload do documento enviado pela empresa,
 // registra as informações do arquivo e grava o envio
 // na base de dados.
-app.post("/empresa/:id/documentos", upload.single("documento"), (req, res) => {
+app.post("/empresa/:id/documentos", autenticarToken, empresasPermitidas, validarUpload, (req, res) => {
   const { id } = req.params;
   const { id_tipo_documento, competencia } = req.body;
 
-  if (!id_tipo_documento || !competencia) {
+  if (!/^[1-9]\d*$/.test(id) || typeof id_tipo_documento !== "string" || !/^[1-9]\d*$/.test(id_tipo_documento) || typeof competencia !== "string") {
     return res.status(400).json({
       sucesso: false,
       mensagem: "Informe o tipo do documento e a competência",
     });
   }
 
-  if (!/^\d{4}-\d{2}$/.test(competencia)) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(competencia)) {
     return res.status(400).json({
       sucesso: false,
       mensagem: "Competência inválida",
@@ -755,15 +751,16 @@ app.post("/empresa/:id/documentos", upload.single("documento"), (req, res) => {
   }
 
   const sqlDocumento = `
-      SELECT permite_sem_anexo
-      FROM tipo_documento
-      WHERE id_tipo_documento = ?
+      SELECT td.permite_sem_anexo
+      FROM tipo_documento td
+      JOIN cliente_tipo_documento c ON c.id_tipo_documento = td.id_tipo_documento
+      WHERE td.id_tipo_documento = ? AND c.id_cliente = ? AND c.ativo = 1
     `;
 
   db.query(
     sqlDocumento,
-    [id_tipo_documento],
-    (erroDocumento, resultadoDocumento) => {
+    [id_tipo_documento, id],
+    async (erroDocumento, resultadoDocumento) => {
       if (erroDocumento) {
         console.error(erroDocumento);
 
@@ -797,7 +794,14 @@ app.post("/empresa/:id/documentos", upload.single("documento"), (req, res) => {
 
       const nomeArquivo = req.file ? req.file.originalname : null;
 
-      const urlArquivo = req.file ? `/uploads/${req.file.filename}` : null;
+      let urlArquivo = null;
+      if (req.file) {
+        try {
+          urlArquivo = "drive:" + await drive.upload(req.file, id, competencia, id_tipo_documento);
+        } catch {
+          return res.status(502).json({ mensagem: "Não foi possível salvar no Google Drive. Verifique a conexão e o espaço disponível." });
+        }
+      }
 
       const sqlEnvio = `
           INSERT INTO envio_documento
@@ -825,7 +829,8 @@ app.post("/empresa/:id/documentos", upload.single("documento"), (req, res) => {
         ],
         (erroEnvio, resultadoEnvio) => {
           if (erroEnvio) {
-            console.error(erroEnvio);
+            // Uma falha de rede pode ocorrer depois do commit. Não apagar o original às cegas.
+            console.error("Conferir envio no Drive e TiDB", urlArquivo, erroEnvio.code);
 
             return res.status(500).json({
               sucesso: false,
@@ -1366,25 +1371,53 @@ const PORT = process.env.PORT || 3001;
 
 // Lista todos os documentos enviados pelas empresas,
 // permitindo a consulta dos anexos registrados.
-app.get("/documentos-recebidos", autenticarToken, (req, res) => {
+app.get("/documentos-recebidos/:envio/arquivo", autenticarToken, empresasPermitidas, async (req, res) => {
+  if (!/^[1-9]\d*$/.test(req.params.envio)) return res.sendStatus(400);
+  try {
+    const [rows] = await db.promise().query(
+      "SELECT id_cliente, url_arquivo FROM envio_documento WHERE id_envio = ? AND id_cliente IN (?)",
+      [req.params.envio, req.empresas],
+    );
+    const doc = rows[0];
+    if (!doc?.url_arquivo) return res.sendStatus(404);
+    res.set({ "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; sandbox" });
+    if (doc.url_arquivo.startsWith("drive:")) {
+      const { response, mime } = await drive.download(doc.url_arquivo.slice(6), doc.id_cliente);
+      res.type(mime);
+      await pipeline(response.body, res);
+      return;
+    }
+    // Compatibilidade com anexos antigos que ainda existam no disco.
+    const local = /^\/uploads\/(\d+-[^/\\]+\.(?:pdf|jpe?g))$/i.exec(doc.url_arquivo);
+    if (!local) return res.sendStatus(404);
+    res.sendFile(local[1], { root: path.resolve("uploads") }, err => {
+      if (err && !res.headersSent) res.sendStatus(404);
+    });
+  } catch {
+    if (!res.headersSent) res.sendStatus(502);
+    else res.destroy();
+  }
+});
+
+app.get("/documentos-recebidos", autenticarToken, empresasPermitidas, (req, res) => {
   const sql = `
     SELECT
       ed.id_envio,
       ec.razao_social,
       td.nome AS documento,
       ed.nome_arquivo,
-      ed.url_arquivo,
       ed.data_envio
     FROM envio_documento ed
     INNER JOIN empresa_cliente ec
       ON ec.id_cliente = ed.id_cliente
     INNER JOIN tipo_documento td
       ON td.id_tipo_documento = ed.id_tipo_documento
-    WHERE ed.url_arquivo IS NOT NULL
+    WHERE ed.url_arquivo IS NOT NULL AND ed.id_cliente IN (?)
     ORDER BY ed.data_envio DESC
   `;
 
-  db.query(sql, (err, result) => {
+  db.query(sql, [req.empresas], (err, result) => {
     if (err) {
       console.error(err);
 
