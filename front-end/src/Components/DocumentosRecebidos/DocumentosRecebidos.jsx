@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useToast } from '../Toast/ToastProvider';
 import logoIcon from '../../assets/IconeContabilidade.jpeg';
 import './DocumentosRecebidos.css';
@@ -15,9 +15,34 @@ const formatarData = (dataStr) => {
     return data.toLocaleDateString('pt-BR');
 };
 
+function opcoesDosFiltros(documentos) {
+    const empresas = new Map();
+    const meses = new Set();
+    for (const doc of documentos) {
+        empresas.set(doc.chaveEmpresa, doc.rotuloEmpresa);
+        if (doc.mes) meses.add(doc.mes);
+    }
+    return {
+        empresas: [...empresas].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR', { numeric: true })),
+        meses: [...meses].sort().reverse(),
+    };
+}
+
+function filtrarDocumentos(documentos, empresa, mes) {
+    return documentos.filter(doc =>
+        (!empresa || doc.chaveEmpresa === empresa) && (!mes || doc.mes === mes)
+    );
+}
+
 function DocumentosRecebidos({ userName = 'Usuario', onLogout, onNavigate }) {
     const { showToast } = useToast();
     const [documentos, setDocumentos] = useState([]);
+    const [empresa, setEmpresa] = useState('');
+    const [mes, setMes] = useState('');
+    const [carregando, setCarregando] = useState(true);
+    const [falha, setFalha] = useState(false);
+    const opcoes = useMemo(() => opcoesDosFiltros(documentos), [documentos]);
+    const filtrados = filtrarDocumentos(documentos, empresa, mes);
 
     const dialogo = useRef(null);
     const [alvo, setAlvo] = useState(null);
@@ -88,23 +113,25 @@ function DocumentosRecebidos({ userName = 'Usuario', onLogout, onNavigate }) {
 
     // useCallback estabiliza a referência da função para o useEffect não entrar em loop
     const carregarDocumentos = useCallback(async () => {
-        const authUser = JSON.parse(localStorage.getItem('authUser') || '{}');
-        const token = authUser?.token;
-        if (!token) return;
-
+        setFalha(false);
+        setCarregando(true);
         try {
+            const token = JSON.parse(localStorage.getItem('authUser') || '{}')?.token;
+            if (!token) throw new Error('Sessão expirada');
             const apiBaseUrl = getApiBaseUrl();
             const resposta = await fetch(`${apiBaseUrl}/documentos-recebidos`, {
                 headers: { Authorization: `Bearer ${token}` }
             });
 
             const dados = await resposta.json().catch(() => []);
-            if (!resposta.ok) { setDocumentos([]); showToast(dados.mensagem || 'Erro ao buscar documentos.', 'error'); return; }
+            if (!resposta.ok) { setFalha(true); setDocumentos([]); showToast(dados.mensagem || 'Erro ao buscar documentos.', 'error'); return; }
 
              // Normaliza os campos retornados pela API para o padrão do componente
             const documentosFormatados = Array.isArray(dados) ? dados.map((doc) => ({
                 id: doc.id_envio,
-                empresa: doc.razao_social,
+                chaveEmpresa: String(doc.id_cliente ?? doc.razao_social),
+                rotuloEmpresa: doc.id_cliente == null ? doc.razao_social : `${doc.razao_social} (${doc.id_cliente})`,
+                mes: doc.mes_referencia?.slice(0, 7),
                 documento: doc.documento,
                 arquivo: doc.nome_arquivo,
                 noDrive: Number(doc.no_drive) === 1,
@@ -116,7 +143,10 @@ function DocumentosRecebidos({ userName = 'Usuario', onLogout, onNavigate }) {
 
             setDocumentos(documentosFormatados);
         } catch (erro) {
+            setFalha(true);
             console.error('Erro ao conectar para buscar documentos:', erro);
+        } finally {
+            setCarregando(false);
         }
     }, [showToast]);
 
@@ -168,7 +198,7 @@ function DocumentosRecebidos({ userName = 'Usuario', onLogout, onNavigate }) {
                     </div>
 
                     <div className="empresa-hero-badge">
-                        <span>Documentos Recebidos</span>
+                        <span>Total de documentos</span>
                         <strong>{documentos.length}</strong>
                     </div>
                 </section>
@@ -177,16 +207,47 @@ function DocumentosRecebidos({ userName = 'Usuario', onLogout, onNavigate }) {
                     <section className="empresa-card">
                         <div className="empresa-card-header">
                             <h2>Documentos Recebidos</h2>
-                            <span className="empresa-badge">{documentos.length} registros</span>
+                            <span className="empresa-badge" aria-live="polite">
+                                {filtrados.length} {filtrados.length === 1 ? 'registro' : 'registros'}
+                            </span>
                         </div>
 
+                        <div className="recebidos-filtros">
+                            <label>Competência
+                                <select value={mes} onChange={e => setMes(e.target.value)}>
+                                    <option value="">Todas as competências</option>
+                                    {opcoes.meses.map(valor => (
+                                        <option key={valor} value={valor}>{valor.split('-').reverse().join('/')}</option>
+                                    ))}
+                                </select>
+                            </label>
+                            <label>Empresa
+                                <select value={empresa} onChange={e => setEmpresa(e.target.value)}>
+                                    <option value="">Todas as empresas</option>
+                                    {opcoes.empresas.map(([id, nome]) => (
+                                        <option key={id} value={id}>{nome}</option>
+                                    ))}
+                                </select>
+                            </label>
+                            <button type="button" disabled={!mes && !empresa}
+                                onClick={() => { setMes(''); setEmpresa(''); }}>
+                                Limpar filtros
+                            </button>
+                        </div>
+                        {carregando ? <p role="status">Carregando documentos…</p>
+                            : falha ? <p role="alert">Não foi possível carregar os documentos.</p>
+                            : !filtrados.length && (
+                                <p role="status">{documentos.length
+                                    ? 'Nenhum documento encontrado para os filtros selecionados.'
+                                    : 'Ainda não há documentos recebidos.'}</p>
+                            )}
                         <ul className="empresa-doc-list">
-                            {documentos.map((doc) => (
+                            {filtrados.map((doc) => (
                                 <li key={doc.id}>
                                     <div>
                                         <strong>{doc.documento}</strong>
 
-                                        <span>Empresa: {doc.empresa}</span>
+                                        <span>Empresa: {doc.rotuloEmpresa}</span>
 
                                         <span>Arquivo: {doc.arquivo}</span>
                                         {doc.competencia && <span>Competência: {doc.competencia}</span>}
@@ -223,7 +284,7 @@ function DocumentosRecebidos({ userName = 'Usuario', onLogout, onNavigate }) {
                             onCancel={e => { if (movendo) e.preventDefault(); }}>
                             <h2 id="titulo-lixeira">Mover anexo para a lixeira?</h2>
                             <p><strong>{alvo?.documento} · {alvo?.competencia}</strong><br />
-                                {alvo?.empresa}<br />{alvo?.arquivo}</p>
+                                {alvo?.rotuloEmpresa}<br />{alvo?.arquivo}</p>
                             <p>O arquivo irá para a lixeira do Google Drive. Se for o último envio válido,
                                 a obrigação voltará a ficar pendente. A restauração é feita pelo Drive.</p>
                             <div>
