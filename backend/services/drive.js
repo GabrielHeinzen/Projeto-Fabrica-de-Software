@@ -24,7 +24,7 @@ async function authorize() {
       ...options, signal: AbortSignal.timeout(90000),
       headers: { ...options.headers, Authorization: "Bearer " + access_token },
     });
-    if (!result.ok) throw new Error("Drive HTTP " + result.status);
+    if (!result.ok) throw Object.assign(new Error("Drive HTTP " + result.status), { status: result.status });
     return result;
   };
 }
@@ -120,14 +120,50 @@ async function upload(file, company, month, type, { razao_social, documento } = 
   return validId((await result.json()).id);
 }
 
-async function download(id, company) {
+// Inclui itens da lixeira. Não baixar conteúdo durante a varredura.
+async function inventory() {
   const request = await authorize();
-  const url = api + "/" + validId(id);
-  const metadata = await (await request(url + "?fields=mimeType,appProperties,trashed")).json();
-  if (metadata.trashed || metadata.appProperties?.empresa !== String(company) ||
-      !["application/pdf", "image/jpeg"].includes(metadata.mimeType))
-    throw new Error("Documento indisponível");
-  return { response: await request(url + "?alt=media"), mime: metadata.mimeType };
+  const items = new Map();
+  const params = new URLSearchParams({
+    spaces: "drive", pageSize: "1000",
+    fields: "nextPageToken,incompleteSearch,files(id,trashed,appProperties,mimeType)",
+  });
+  do {
+    const page = await (await request(api + "?" + params)).json();
+    if (page.incompleteSearch || !Array.isArray(page.files)) throw new Error("Inventário incompleto");
+    for (const item of page.files) items.set(item.id, item);
+    if (!page.nextPageToken) return items;
+    params.set("pageToken", page.nextPageToken);
+  } while (true);
 }
 
-module.exports = { upload, download };
+function state(metadata, company) {
+  if (!metadata || metadata.appProperties?.empresa !== String(company) ||
+      !["application/pdf", "image/jpeg"].includes(metadata.mimeType))
+    return "INDISPONIVEL";
+  if (metadata.trashed === true) return "LIXEIRA";
+  return metadata.trashed === false ? "DISPONIVEL" : "INDISPONIVEL";
+}
+
+async function download(id, company, report = async () => {}) {
+  const request = await authorize();
+  const url = api + "/" + validId(id);
+  let result;
+  try {
+    const metadata = await (await request(url + "?fields=mimeType,appProperties,trashed")).json();
+    const status = state(metadata, company);
+    if (status !== "DISPONIVEL") {
+      await report(status);
+      throw Object.assign(new Error("Documento indisponível"), { driveState: status });
+    }
+    result = { response: await request(url + "?alt=media"), mime: metadata.mimeType };
+  } catch (err) {
+    if (err.status !== 404) throw err;
+    await report("INDISPONIVEL");
+    throw Object.assign(new Error("Arquivo sem acesso"), { driveState: "INDISPONIVEL" });
+  }
+  await report("DISPONIVEL");
+  return result;
+}
+
+module.exports = { upload, download, inventory, state };
