@@ -3,6 +3,9 @@ import { useToast } from "../Toast/ToastProvider";
 import logoIcon from "../../assets/IconeContabilidade.jpeg";
 import "./AnexoDocumentos.css";
 
+// Repetir o envio do mesmo File usa a mesma operação. Uma nova seleção é outro envio.
+const operacoes = new WeakMap();
+
 function arquivoPermitido({ name, type }) {
   if (/\.pdf$/i.test(name)) return !type || type === "application/pdf";
   if (/\.jpe?g$/i.test(name)) return !type || type === "image/jpeg";
@@ -10,6 +13,7 @@ function arquivoPermitido({ name, type }) {
 }
 
 function AnexoDocumentos({ userName = "Usuario", onLogout, onNavigate }) {
+  const [enviando, setEnviando] = useState(false);
   const { showToast } = useToast();
 
   const [documentos, setDocumentos] = useState([]); // tipos de documentos cadastrados
@@ -161,9 +165,9 @@ function AnexoDocumentos({ userName = "Usuario", onLogout, onNavigate }) {
       }
     }
 
+    if (enviando) return;
+    setEnviando(true);
     try {
-      const enviados = {};
-
       for (const idDocumento of idsSelecionados) {
         const arquivo = arquivosSelecionados[idDocumento];
 
@@ -171,6 +175,8 @@ function AnexoDocumentos({ userName = "Usuario", onLogout, onNavigate }) {
 
         // Só adiciona o campo documento quando realmente existir arquivo
         if (arquivo) {
+          if (!operacoes.has(arquivo)) operacoes.set(arquivo, crypto.randomUUID());
+          formData.append("operacao", operacoes.get(arquivo));
           formData.append("documento", arquivo);
         }
 
@@ -197,16 +203,11 @@ function AnexoDocumentos({ userName = "Usuario", onLogout, onNavigate }) {
           );
         }
 
-        enviados[idDocumento] = true;
+        // Se outro item do lote falhar, não repetir o que já foi confirmado.
+        setDocumentosEnviados(prev => ({ ...prev, [idDocumento]: true }));
+        setArquivosSelecionados(prev => ({ ...prev, [idDocumento]: null }));
+        setDocumentosSelecionados(prev => ({ ...prev, [idDocumento]: false }));
       }
-
-      setDocumentosEnviados((prev) => ({
-        ...prev,
-        ...enviados,
-      }));
-
-      setArquivosSelecionados({});
-      setDocumentosSelecionados({});
 
       showToast("Documentos enviados com sucesso!", "success", {
         title: "Sucesso",
@@ -214,9 +215,11 @@ function AnexoDocumentos({ userName = "Usuario", onLogout, onNavigate }) {
     } catch (erro) {
       console.error(erro);
 
-      showToast(erro.message || "Erro ao enviar documentos.", "error", {
+      showToast(erro instanceof TypeError ? "Conexão interrompida. Tente novamente sem trocar o arquivo." : erro.message || "Erro ao enviar documentos.", "error", {
         title: "Erro",
       });
+    } finally {
+      setEnviando(false);
     }
   };
   // Calcula a data limite real baseando-se no dia do documento + mês/ano da competência
@@ -353,6 +356,7 @@ function AnexoDocumentos({ userName = "Usuario", onLogout, onNavigate }) {
                   <li
                     key={empresa.id_cliente}
                     onClick={() => {
+                      if (enviando) return;
                       setDocumentosSelecionados({});
                       setArquivosSelecionados({});
 
@@ -381,7 +385,7 @@ function AnexoDocumentos({ userName = "Usuario", onLogout, onNavigate }) {
               <label>
                 Competência:{" "}
                 <input
-                  type="month"
+                  type="month" disabled={enviando}
                   value={competencia}
                   onChange={(e) => {
                     const novaCompetencia = e.target.value;
@@ -422,7 +426,7 @@ function AnexoDocumentos({ userName = "Usuario", onLogout, onNavigate }) {
                     >
                       <div className="empresa-doc-checkbox">
                         <input
-                          type="checkbox"
+                          type="checkbox" disabled={enviando}
                           checked={!!documentosSelecionados[doc.id]}
                           onChange={() => alternarDocumentoSelecionado(doc.id)}
                         />
@@ -442,7 +446,7 @@ function AnexoDocumentos({ userName = "Usuario", onLogout, onNavigate }) {
                         <label className="empresa-upload-button">
                           +
                           <input
-                            type="file"
+                            type="file" disabled={enviando}
                             hidden
                             accept=".pdf,.jpg,.jpeg,application/pdf,image/jpeg"
                             onChange={(e) => {
@@ -494,9 +498,9 @@ function AnexoDocumentos({ userName = "Usuario", onLogout, onNavigate }) {
                     type="button"
                     className="empresa-primary"
                     onClick={enviarDocumentos}
-                    disabled={quantidadeSelecionados === 0}
+                    disabled={enviando || quantidadeSelecionados === 0}
                   >
-                    {quantidadeSelecionados === 0
+                    {enviando ? "Enviando…" : quantidadeSelecionados === 0
                       ? "Selecione documentos"
                       : `Enviar selecionados (${quantidadeSelecionados})`}
                   </button>
