@@ -819,6 +819,18 @@ app.post("/empresa/:id/documentos", autenticarToken, contadorAtivo, validarUploa
 
 // Rotas responsáveis por fornecer os indicadores
 // utilizados no dashboard da aplicação.
+let consultaCota;
+app.get("/dashboard/armazenamento", autenticarToken, contadorAtivo, async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  try {
+    // Compartilha somente consultas simultâneas da mesma conta do escritório.
+    consultaCota ??= drive.storageQuota().finally(() => { consultaCota = null; });
+    res.json(await consultaCota);
+  } catch {
+    res.status(502).json({ mensagem: "Não foi possível consultar o armazenamento do Google." });
+  }
+});
+
 app.get("/dashboard", autenticarToken, (req, res) => {
   const { competencia } = req.query;
 
