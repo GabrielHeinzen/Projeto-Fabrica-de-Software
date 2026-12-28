@@ -46,3 +46,43 @@
     flex-direction: column;
     gap: 14px;
 }
+
+.empresa-doc-actions.recebidos-acoes {
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.recebidos-excluir, .recebidos-confirmacao button {
+    cursor: pointer;
+    font: inherit;
+    border-radius: 24px;
+    padding: 10px 16px;
+    border: 1px solid #c9d5da;
+    color: #233a48;
+    background: white;
+    text-shadow: none;
+}
+
+.recebidos-excluir {
+    color: #9e3026;
+    border-color: #e5b3ae;
+}
+
+.recebidos-excluir:hover { background: #fff0ed; }
+
+.recebidos-confirmacao {
+    margin: auto;
+    border: 0;
+    border-radius: 18px;
+    width: min(460px, 92vw);
+    padding: 26px;
+    color: #203749;
+    overflow-wrap: anywhere;
+}
+
+.recebidos-confirmacao::backdrop { background: rgb(15 36 47 / 55%); }
+.recebidos-confirmacao * { text-shadow: none; }
+.recebidos-confirmacao p { margin: 16px 0; line-height: 1.5; }
+.recebidos-confirmacao > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+.recebidos-confirmacao button:last-child { background: #a93226; color: white; border-color: #a93226; }
+.recebidos-confirmacao button:disabled { opacity: .65; cursor: wait; }

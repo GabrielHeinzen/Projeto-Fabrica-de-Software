@@ -166,4 +166,23 @@ async function download(id, company, report = async () => {}) {
   return result;
 }
 
-module.exports = { upload, download, inventory, state };
+// Somente lixeira. A referência e a empresa vêm do banco, nunca do navegador.
+async function trash(id, company, beforeMove) {
+  const request = await authorize();
+  const url = api + "/" + validId(id);
+  const metadata = await (await request(url + "?fields=mimeType,appProperties,trashed")).json();
+  const current = state(metadata, company);
+  if (current === "LIXEIRA") return false;
+  if (current !== "DISPONIVEL") throw Object.assign(new Error("Anexo inválido"), { status: 409 });
+  await beforeMove();
+  const result = await request(url + "?fields=id,trashed", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ trashed: true }),
+  });
+  const updated = await result.json();
+  if (updated.id !== id || updated.trashed !== true) throw new Error("Lixeira não confirmada");
+  return true;
+}
+
+module.exports = { upload, download, inventory, state, trash };

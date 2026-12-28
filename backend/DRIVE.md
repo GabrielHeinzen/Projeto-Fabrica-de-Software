@@ -22,7 +22,7 @@ Esta branch usa a API REST v3 com fetch nativo do Node 22+. Não exige pacote no
 
 ## Conferência automática de anexos
 
-A API consulta os metadados do Drive ao abrir um anexo e faz uma varredura paginada na inicialização e a cada 30 minutos (minutos 00 e 30) enquanto estiver ativa. Um serviço suspenso não executa o agendamento. Atualize a página para ver os resultados. Nenhum arquivo é excluído, movido ou restaurado pelo processo.
+A API consulta os metadados do Drive ao abrir um anexo e faz uma varredura paginada na inicialização e a cada 30 minutos (minutos 00 e 30) enquanto estiver ativa. Um serviço suspenso não executa o agendamento. Atualize a página para ver os resultados. A rotina de conferência não move nem restaura arquivos.
 
 A primeira inicialização cria a tabela auxiliar anexo_drive_estado se ausente. Confirme a permissão CREATE ou peça ao administrador para executar o SQL de schema em services/driveSync.js antes do deploy. Sem a tabela, o servidor não inicia. Não há atualização destrutiva em envio_documento. Os painéis e a tela de anexos calculam a pendência sem contar arquivos confirmados na lixeira. A rotina pré-existente de e-mails que consulta o status bruto não foi alterada.
 
@@ -31,3 +31,13 @@ A primeira inicialização cria a tabela auxiliar anexo_drive_estado se ausente.
 - Restauração: o mesmo ID precisa voltar a estar acessível. Em Documentos Recebidos, use Verificar novamente ou aguarde a varredura. Um novo upload manual diretamente no Drive cria outro ID e não é importado.
 
 Para homologar, use dados fictícios. Envie duas versões do mesmo documento, mova uma à lixeira, confira a contagem, mova a outra e confira a pendência. Restaure uma delas pelo Drive e abra novamente no sistema. Repita com outro documento sem abrir o arquivo, aguardando o agendamento com a API ativa.
+
+## Mover um anexo para a lixeira pelo Docorys
+
+Em Documentos Recebidos, qualquer contador ativo autenticado pode selecionar Excluir em um anexo disponível no Drive. Confira o arquivo, a empresa e a competência. Cancelar ou pressionar Esc antes de confirmar não envia solicitação. A confirmação chama POST /documentos-recebidos/:envio/lixeira com confirmar igual a true. A API confere a referência do banco, o tipo e a empresa no Drive. Não existe operação de exclusão definitiva neste fluxo.
+
+A tabela anexo_drive_auditoria é criada sob demanda na primeira solicitação que precisa mover um arquivo. Se faltar permissão CREATE, o administrador pode executar o schema de services/driveTrash.js. Sem registro do pedido, o Drive não é alterado. A tabela registra o ID do contador, o envio, a referência, a hora da solicitação e a confirmação. Uma linha sem confirmado_em exige conferência manual. O Docorys não atribui a um contador uma ação já feita diretamente no Drive.
+
+O envio original fica no histórico. Ao restaurar o arquivo na lixeira do Drive, clique em Verificar novamente ou aguarde a conferência agendada. A restauração depende da disponibilidade do arquivo na lixeira. O dashboard reflete a mudança na próxima consulta.
+
+Teste com dados fictícios: cancelar, confirmar, recarregar o painel, restaurar pelo Drive e verificar novamente. Execute node --test backend/test/*.test.js na raiz para os testes simulados.

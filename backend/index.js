@@ -5,6 +5,7 @@ const express = require("express");
 const cors = require("cors");
 const mysql = require("mysql2");
 const sync = require("./services/driveSync");
+const { createTrashHandler } = require("./services/driveTrash");
 const drive = require("./services/drive");
 const { pipeline } = require("node:stream/promises");
 const multer = require("multer");
@@ -1366,6 +1367,9 @@ const PORT = process.env.PORT || 3001;
 
 // Lista todos os documentos enviados pelas empresas,
 // permitindo a consulta dos anexos registrados.
+app.post("/documentos-recebidos/:envio/lixeira", autenticarToken, contadorAtivo,
+  createTrashHandler(db.promise(), drive, driveSync));
+
 app.get("/documentos-recebidos/:envio/arquivo", autenticarToken, contadorAtivo, async (req, res) => {
   if (!/^[1-9]\d*$/.test(req.params.envio)) return res.sendStatus(400);
   try {
@@ -1406,6 +1410,8 @@ app.get("/documentos-recebidos", autenticarToken, contadorAtivo, (req, res) => {
       ec.razao_social,
       td.nome AS documento,
       ed.nome_arquivo,
+      ed.mes_referencia,
+      ed.url_arquivo LIKE 'drive:%' AS no_drive,
       CASE WHEN ad.indisponivel = 1 THEN 'INDISPONIVEL'
            WHEN ad.lixeira = 1 THEN 'LIXEIRA' ELSE 'RECEBIDO' END AS estado,
       ed.data_envio
