@@ -4,6 +4,7 @@
 const express = require("express");
 const cors = require("cors");
 const mysql = require("mysql2");
+const sync = require("./services/driveSync");
 const drive = require("./services/drive");
 const { pipeline } = require("node:stream/promises");
 const multer = require("multer");
@@ -128,6 +129,7 @@ db.getConnection((erro, conexao) => {
 
 // Configuração do serviço responsável pelo envio automático
 // de notificações por e-mail aos usuários do sistema.
+const driveSync = sync.createSync(db.promise(), drive);
 const transporter = nodemailer.createTransport({
   service: "gmail",
   auth: {
@@ -874,7 +876,6 @@ app.get("/dashboard", autenticarToken, (req, res) => {
       SUM(
         CASE
           WHEN ed.id_envio IS NOT NULL
-           AND ed.status = 'ENVIADO'
           THEN 1
           ELSE 0
         END
@@ -883,7 +884,6 @@ app.get("/dashboard", autenticarToken, (req, res) => {
       SUM(
         CASE
           WHEN ed.id_envio IS NULL
-            OR ed.status <> 'ENVIADO'
           THEN 1
           ELSE 0
         END
@@ -891,10 +891,9 @@ app.get("/dashboard", autenticarToken, (req, res) => {
 
     FROM cliente_tipo_documento ctd
 
-    LEFT JOIN envio_documento ed
+    LEFT JOIN ${sync.sent} ed
       ON ed.id_cliente = ctd.id_cliente
       AND ed.id_tipo_documento = ctd.id_tipo_documento
-      AND ed.mes_referencia = ?
 
     WHERE ctd.ativo = 1
   `;
@@ -940,7 +939,6 @@ app.get("/dashboard/empresas", autenticarToken, (req, res) => {
       SUM(
         CASE
           WHEN ed.id_envio IS NOT NULL
-           AND ed.status = 'ENVIADO'
           THEN 1
           ELSE 0
         END
@@ -949,7 +947,6 @@ app.get("/dashboard/empresas", autenticarToken, (req, res) => {
       SUM(
         CASE
           WHEN ed.id_envio IS NULL
-            OR ed.status <> 'ENVIADO'
           THEN 1
           ELSE 0
         END
@@ -961,10 +958,9 @@ app.get("/dashboard/empresas", autenticarToken, (req, res) => {
       ON ctd.id_cliente = e.id_cliente
       AND ctd.ativo = 1
 
-    LEFT JOIN envio_documento ed
+    LEFT JOIN ${sync.sent} ed
       ON ed.id_cliente = e.id_cliente
       AND ed.id_tipo_documento = ctd.id_tipo_documento
-      AND ed.mes_referencia = ?
 
     GROUP BY
       e.id_cliente,
@@ -1045,7 +1041,8 @@ app.get("/dashboard/empresa/:id/documentos", autenticarToken, (req, res) => {
             WHEN EXISTS (
               SELECT 1
               FROM envio_documento ed
-              WHERE ed.id_cliente = ctd.id_cliente
+              ${sync.joinState("ed")}
+              WHERE COALESCE(ad.lixeira, 0) = 0 AND ed.id_cliente = ctd.id_cliente
                 AND ed.id_tipo_documento = ctd.id_tipo_documento
                 AND ed.mes_referencia = ?
                 AND ed.status = 'ENVIADO'
@@ -1057,7 +1054,8 @@ app.get("/dashboard/empresa/:id/documentos", autenticarToken, (req, res) => {
           (
             SELECT MAX(ed2.data_envio)
             FROM envio_documento ed2
-            WHERE ed2.id_cliente = ctd.id_cliente
+            ${sync.joinState("ed2")}
+            WHERE COALESCE(ad.lixeira, 0) = 0 AND ed2.id_cliente = ctd.id_cliente
               AND ed2.id_tipo_documento = ctd.id_tipo_documento
               AND ed2.mes_referencia = ?
               AND ed2.status = 'ENVIADO'
@@ -1173,7 +1171,8 @@ app.get("/dashboard/obrigacao/:id/empresas", autenticarToken, (req, res) => {
             WHEN EXISTS (
               SELECT 1
               FROM envio_documento ed
-              WHERE ed.id_cliente = ctd.id_cliente
+              ${sync.joinState("ed")}
+              WHERE COALESCE(ad.lixeira, 0) = 0 AND ed.id_cliente = ctd.id_cliente
                 AND ed.id_tipo_documento = ctd.id_tipo_documento
                 AND ed.mes_referencia = ?
                 AND ed.status = 'ENVIADO'
@@ -1185,7 +1184,8 @@ app.get("/dashboard/obrigacao/:id/empresas", autenticarToken, (req, res) => {
           (
             SELECT MAX(ed2.data_envio)
             FROM envio_documento ed2
-            WHERE ed2.id_cliente = ctd.id_cliente
+            ${sync.joinState("ed2")}
+            WHERE COALESCE(ad.lixeira, 0) = 0 AND ed2.id_cliente = ctd.id_cliente
               AND ed2.id_tipo_documento = ctd.id_tipo_documento
               AND ed2.mes_referencia = ?
               AND ed2.status = 'ENVIADO'
@@ -1293,7 +1293,6 @@ app.get("/dashboard/obrigacoes", autenticarToken, (req, res) => {
       SUM(
         CASE
           WHEN ed.id_envio IS NOT NULL
-           AND ed.status = 'ENVIADO'
           THEN 1
           ELSE 0
         END
@@ -1302,7 +1301,6 @@ app.get("/dashboard/obrigacoes", autenticarToken, (req, res) => {
       SUM(
         CASE
           WHEN ed.id_envio IS NULL
-            OR ed.status <> 'ENVIADO'
           THEN 1
           ELSE 0
         END
@@ -1314,10 +1312,9 @@ app.get("/dashboard/obrigacoes", autenticarToken, (req, res) => {
       ON ctd.id_tipo_documento = td.id_tipo_documento
       AND ctd.ativo = 1
 
-    LEFT JOIN envio_documento ed
+    LEFT JOIN ${sync.sent} ed
       ON ed.id_cliente = ctd.id_cliente
       AND ed.id_tipo_documento = td.id_tipo_documento
-      AND ed.mes_referencia = ?
 
     GROUP BY
       td.id_tipo_documento,
@@ -1373,7 +1370,7 @@ app.get("/documentos-recebidos/:envio/arquivo", autenticarToken, contadorAtivo, 
   if (!/^[1-9]\d*$/.test(req.params.envio)) return res.sendStatus(400);
   try {
     const [rows] = await db.promise().query(
-      "SELECT id_cliente, url_arquivo FROM envio_documento WHERE id_envio = ?",
+      sync.select + " WHERE ed.id_envio = ?",
       [req.params.envio],
     );
     const doc = rows[0];
@@ -1381,7 +1378,8 @@ app.get("/documentos-recebidos/:envio/arquivo", autenticarToken, contadorAtivo, 
     res.set({ "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'; sandbox" });
     if (doc.url_arquivo.startsWith("drive:")) {
-      const { response, mime } = await drive.download(doc.url_arquivo.slice(6), doc.id_cliente);
+      const { response, mime } = await drive.download(doc.url_arquivo.slice(6), doc.id_cliente,
+        status => driveSync.save(doc, status));
       res.type(mime);
       await pipeline(response.body, res);
       return;
@@ -1392,7 +1390,10 @@ app.get("/documentos-recebidos/:envio/arquivo", autenticarToken, contadorAtivo, 
     res.sendFile(local[1], { root: path.resolve("uploads") }, err => {
       if (err && !res.headersSent) res.sendStatus(404);
     });
-  } catch {
+  } catch (err) {
+    if (!res.headersSent && err.driveState) {
+      return res.status(err.driveState === "LIXEIRA" ? 410 : 404).json({ estado: err.driveState });
+    }
     if (!res.headersSent) res.sendStatus(502);
     else res.destroy();
   }
@@ -1405,8 +1406,11 @@ app.get("/documentos-recebidos", autenticarToken, contadorAtivo, (req, res) => {
       ec.razao_social,
       td.nome AS documento,
       ed.nome_arquivo,
+      CASE WHEN ad.indisponivel = 1 THEN 'INDISPONIVEL'
+           WHEN ad.lixeira = 1 THEN 'LIXEIRA' ELSE 'RECEBIDO' END AS estado,
       ed.data_envio
     FROM envio_documento ed
+    ${sync.joinState("ed")}
     INNER JOIN empresa_cliente ec
       ON ec.id_cliente = ed.id_cliente
     INNER JOIN tipo_documento td
@@ -1693,12 +1697,13 @@ app.get("/empresa/:id/documentos/status", (req, res) => {
 
   const sql = `
     SELECT
-      id_tipo_documento,
-      status,
-      data_envio,
-      mes_referencia
-    FROM envio_documento
-    WHERE id_cliente = ?
+      ed.id_tipo_documento,
+      ed.status,
+      ed.data_envio,
+      ed.mes_referencia
+    FROM envio_documento ed
+    ${sync.joinState("ed")}
+    WHERE COALESCE(ad.lixeira, 0) = 0 AND ed.id_cliente = ?
       AND mes_referencia = CONCAT(?, '-01')
   `;
 
@@ -1788,6 +1793,22 @@ app.get("/empresa/:id/documentos-vinculados", autenticarToken, (req, res) => {
 
 // Inicializa o servidor da API na porta configurada,
 // permitindo o acesso às rotas da aplicação.
-app.listen(PORT, () => {
-  console.log(`Servidor rodando na porta ${PORT}`);
+async function iniciar() {
+  const pool = db.promise();
+  try {
+    await pool.query("SELECT id_envio FROM anexo_drive_estado LIMIT 0");
+  } catch (err) {
+    if (err.errno !== 1146) throw err;
+    await pool.query(sync.schema);
+  }
+  app.listen(PORT, () => {
+    console.log(`Servidor rodando na porta ${PORT}`);
+    cron.schedule("*/30 * * * *", driveSync.run);
+    void driveSync.run();
+  });
+}
+
+iniciar().catch(err => {
+  console.error("Falha ao preparar anexo_drive_estado. Verifique o banco e a permissão CREATE.", err.code);
+  process.exit(1);
 });
