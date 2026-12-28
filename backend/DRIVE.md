@@ -1,6 +1,6 @@
 # Anexos privados no Meu Drive (homologação)
 
-Esta branch usa a API REST v3 com fetch nativo do Node 22+. Não exige pacote novo nem alteração na tabela. O TiDB mantém o nome original e a referência drive:ID em envio_documento.url_arquivo. A pasta privada Sistema Contabil é criada pelo app no primeiro upload, seguida do ID da empresa, ano e mês. Não compartilhe a pasta por link.
+Esta branch usa a API REST v3 com fetch nativo do Node 22+. Não exige pacote novo nem alteração na tabela. O TiDB mantém o nome original e a referência drive:ID em envio_documento.url_arquivo. A pasta privada Sistema Contabil é criada pelo app no primeiro upload, seguida de código e razão social, ano e mês. Exemplo: `Sistema Contabil/0015 - Empresa Exemplo LTDA/2026/12/DCTF_12-2026_001.pdf`. No próximo envio, a pasta antiga `Empresa 15` é atualizada no mesmo local. Arquivos antigos não são renomeados. A sequência considera o maior sufixo correspondente presente na pasta, compartilhado por PDF e JPG, e as reservas recentes da instância. Pode haver lacunas ou números repetidos entre instâncias. Cada envio cria um arquivo com ID próprio. Não compartilhe a pasta por link.
 
 ## Configurar sem afetar a produção
 

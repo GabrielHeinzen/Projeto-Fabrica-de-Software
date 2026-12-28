@@ -748,9 +748,10 @@ app.post("/empresa/:id/documentos", autenticarToken, contadorAtivo, validarUploa
   }
 
   const sqlDocumento = `
-      SELECT td.permite_sem_anexo
+      SELECT td.permite_sem_anexo, td.nome AS documento, ec.razao_social
       FROM tipo_documento td
       JOIN cliente_tipo_documento c ON c.id_tipo_documento = td.id_tipo_documento
+      JOIN empresa_cliente ec ON ec.id_cliente = c.id_cliente
       WHERE td.id_tipo_documento = ? AND c.id_cliente = ? AND c.ativo = 1
     `;
 
@@ -794,7 +795,7 @@ app.post("/empresa/:id/documentos", autenticarToken, contadorAtivo, validarUploa
       let urlArquivo = null;
       if (req.file) {
         try {
-          urlArquivo = "drive:" + await drive.upload(req.file, id, competencia, id_tipo_documento);
+          urlArquivo = "drive:" + await drive.upload(req.file, id, competencia, id_tipo_documento, resultadoDocumento[0]);
         } catch {
           return res.status(502).json({ mensagem: "Não foi possível salvar no Google Drive. Verifique a conexão e o espaço disponível." });
         }
