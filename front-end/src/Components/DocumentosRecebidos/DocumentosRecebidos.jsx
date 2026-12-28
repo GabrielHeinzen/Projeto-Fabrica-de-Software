@@ -19,6 +19,10 @@ function DocumentosRecebidos({ userName = 'Usuario', onLogout, onNavigate }) {
     const { showToast } = useToast();
     const [documentos, setDocumentos] = useState([]);
 
+    const atualizarEstado = (id, estado) => {
+        setDocumentos(lista => lista.map(doc => doc.id === id ? { ...doc, estado } : doc));
+    };
+
     const visualizar = async (id) => {
         const aba = window.open('about:blank', '_blank');
         if (!aba) return showToast('Permita abrir uma nova aba para visualizar o arquivo.', 'error');
@@ -28,12 +32,24 @@ function DocumentosRecebidos({ userName = 'Usuario', onLogout, onNavigate }) {
             const resposta = await fetch(`${getApiBaseUrl()}/documentos-recebidos/${id}/arquivo`, {
                 headers: { Authorization: `Bearer ${token}` }
             });
+            if (resposta.status === 410 || resposta.status === 404) {
+                const { estado } = await resposta.json().catch(() => ({}));
+                if (estado === 'LIXEIRA' || estado === 'INDISPONIVEL') {
+                    aba.close();
+                    atualizarEstado(id, estado);
+                    showToast(estado === 'LIXEIRA'
+                        ? 'Arquivo na lixeira do Drive. Restaure-o no Drive e tente novamente.'
+                        : 'Arquivo não localizado ou sem acesso. Confira a conta e as permissões do Drive.', 'error');
+                    return;
+                }
+            }
             const tipo = resposta.headers.get('content-type')?.split(';')[0];
             if (!resposta.ok || !['application/pdf', 'image/jpeg'].includes(tipo)) {
                 throw new Error();
             }
             const url = URL.createObjectURL(await resposta.blob());
             aba.location.replace(url);
+            atualizarEstado(id, 'RECEBIDO');
             setTimeout(() => URL.revokeObjectURL(url), 120000);
         } catch {
             aba.close();
@@ -62,6 +78,7 @@ function DocumentosRecebidos({ userName = 'Usuario', onLogout, onNavigate }) {
                 empresa: doc.razao_social,
                 documento: doc.documento,
                 arquivo: doc.nome_arquivo,
+                estado: doc.estado || 'RECEBIDO',
                 data: doc.data_envio
 
             })) : [];
@@ -129,7 +146,7 @@ function DocumentosRecebidos({ userName = 'Usuario', onLogout, onNavigate }) {
                     <section className="empresa-card">
                         <div className="empresa-card-header">
                             <h2>Documentos Recebidos</h2>
-                            <span className="empresa-badge">{documentos.length} recebidos</span>
+                            <span className="empresa-badge">{documentos.length} registros</span>
                         </div>
 
                         <ul className="empresa-doc-list">
@@ -146,12 +163,15 @@ function DocumentosRecebidos({ userName = 'Usuario', onLogout, onNavigate }) {
                                     </div>
 
                                     <div className="empresa-doc-actions">
-                                        <span className="empresa-status">Recebido</span>
+                                        <span className="empresa-status">
+                                            {doc.estado === 'LIXEIRA' ? 'Na lixeira do Drive'
+                                                : doc.estado === 'INDISPONIVEL' ? 'Indisponível' : 'Recebido'}
+                                        </span>
 
                                         <button type="button" onClick={() => visualizar(doc.id)}
                                             className="empresa-primary"
                                         >
-                                            Visualizar
+                                            {doc.estado === 'RECEBIDO' ? 'Visualizar' : 'Verificar novamente'}
                                         </button>
                                     </div>
                                 </li>
