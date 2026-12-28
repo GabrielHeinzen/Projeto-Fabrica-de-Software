@@ -19,3 +19,15 @@ Esta branch usa a API REST v3 com fetch nativo do Node 22+. Não exige pacote no
 - Copie e confira os anexos locais antes de qualquer redeploy do Render. O código lê referências antigas somente se o arquivo ainda existir no disco. Não há migração automática.
 - Configure backup independente, controle de consumo e limites de concorrência. Multer mantém até 25 MB em memória por envio. Se o Drive confirmar o upload mas o TiDB falhar, confira a referência registrada no log antes de remover qualquer arquivo. A criação concorrente de pastas só é coordenada dentro de uma instância.
 - Referências: [escopo](https://developers.google.com/workspace/drive/api/guides/api-specific-auth), [OAuth local](https://developers.google.com/identity/protocols/oauth2/native-app), [expiração](https://developers.google.com/identity/protocols/oauth2#expiration).
+
+## Conferência automática de anexos
+
+A API consulta os metadados do Drive ao abrir um anexo e faz uma varredura paginada na inicialização e a cada 30 minutos (minutos 00 e 30) enquanto estiver ativa. Um serviço suspenso não executa o agendamento. Atualize a página para ver os resultados. Nenhum arquivo é excluído, movido ou restaurado pelo processo.
+
+A primeira inicialização cria a tabela auxiliar anexo_drive_estado se ausente. Confirme a permissão CREATE ou peça ao administrador para executar o SQL de schema em services/driveSync.js antes do deploy. Sem a tabela, o servidor não inicia. Não há atualização destrutiva em envio_documento. Os painéis e a tela de anexos calculam a pendência sem contar arquivos confirmados na lixeira. A rotina pré-existente de e-mails que consulta o status bruto não foi alterada.
+
+- Na lixeira do Drive: o envio sai da contagem. Outro envio válido ou registro sem anexo mantém a obrigação cumprida.
+- Indisponível: não foi possível confirmar o acesso. Uma exclusão definitiva ou perda de permissão pode retornar 404. A última situação confirmada é preservada. Falhas de OAuth, rede ou inventário incompleto não confirmam exclusão.
+- Restauração: o mesmo ID precisa voltar a estar acessível. Em Documentos Recebidos, use Verificar novamente ou aguarde a varredura. Um novo upload manual diretamente no Drive cria outro ID e não é importado.
+
+Para homologar, use dados fictícios. Envie duas versões do mesmo documento, mova uma à lixeira, confira a contagem, mova a outra e confira a pendência. Restaure uma delas pelo Drive e abra novamente no sistema. Repita com outro documento sem abrir o arquivo, aguardando o agendamento com a API ativa.

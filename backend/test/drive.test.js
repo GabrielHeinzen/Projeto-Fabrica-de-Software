@@ -15,7 +15,7 @@ test("Drive privado: envia, lê e bloqueia outra empresa", async t => {
       return Response.json({id: "file1"});
     }
     if (url.endsWith("alt=media")) { downloads++; return new Response("%PDF-"); }
-    if (url.includes("/file1?")) return Response.json({mimeType:"application/pdf",appProperties:{empresa:"15"}});
+    if (url.includes("/file1?")) return Response.json({trashed:false,mimeType:"application/pdf",appProperties:{empresa:"15"}});
     if (opts.method === "POST") return Response.json({id:"folder" + ++folders});
     return Response.json({files:[]});
   });
@@ -67,4 +67,59 @@ test("reutiliza pasta antiga e numera PDF e JPEG na mesma competência", async t
   assert.ok(names.some(n=>n.endsWith(".jpg")));
   await send("Guia de Arrecadação","application/pdf");
   assert.equal(names.at(-1),"GUIA_DE_ARRECADACAO_12-2026_001.pdf");
+});
+
+const sync = require("../services/driveSync");
+const metadata = { id:"abc", mimeType:"application/pdf", appProperties:{empresa:"15"} };
+function setup(t, handler) {
+  for (const k of ["DRIVE_CLIENT_ID","DRIVE_CLIENT_SECRET","DRIVE_REFRESH_TOKEN"]) process.env[k]="fake";
+  t.mock.method(global, "fetch", async url => url.includes("oauth2.googleapis.com")
+    ? Response.json({access_token:"mock"}) : handler(url));
+}
+
+test("consulta na abertura distingue lixeira, restauração, 404 e falha temporária", async t => {
+  let mode = true;
+  setup(t, url => {
+    if (typeof mode === "number") return new Response(null,{status:mode});
+    if (url.endsWith("alt=media")) return new Response("pdf");
+    return Response.json({...metadata, trashed:mode});
+  });
+  const reports = [];
+  const open = () => drive.download("abc",15,s=>reports.push(s));
+  await assert.rejects(open(), {driveState:"LIXEIRA"});
+  mode = false;
+  assert.equal(await (await open()).response.text(),"pdf");
+  mode = 404;
+  await assert.rejects(open(), {driveState:"INDISPONIVEL"});
+  for (mode of [401,403,429,500]) await assert.rejects(open());
+  assert.deepEqual(reports,["LIXEIRA","DISPONIVEL","INDISPONIVEL"]);
+});
+
+test("varredura paginada inclui lixeira e recupera arquivo restaurado", async t => {
+  let trashed = true;
+  const doc = {id_envio:1, id_cliente:15, url_arquivo:"drive:abc"};
+  const writes = [];
+  const db = {query:async (sql, values) => {
+    if (!values) return [[doc]];
+    writes.push(values.slice(2));
+    [doc.lixeira,doc.indisponivel] = values.slice(2);
+  }};
+  setup(t,url => url.includes("pageToken=")
+    ? Response.json({files:[{...metadata,trashed}]})
+    : Response.json({files:[],nextPageToken:"next"}));
+  const job = sync.createSync(db,drive);
+  await Promise.all([job.run(),job.run()]);
+  await job.run();
+  trashed = false;
+  await job.run();
+  assert.deepEqual(writes,[[1,0],[0,0]]);
+  assert.deepEqual(sync.flags({lixeira:1},"INDISPONIVEL"),[1,1]);
+  assert.deepEqual(sync.flags({lixeira:0},"INDISPONIVEL"),[0,1]);
+});
+
+test("inventário incompleto não altera estados", async t => {
+  setup(t,()=>Response.json({incompleteSearch:true,files:[]}));
+  await assert.rejects(drive.inventory(),/incompleto/);
+  assert.equal(drive.state(undefined,15),"INDISPONIVEL");
+  assert.equal(drive.state({...metadata,trashed:true},2),"INDISPONIVEL");
 });
