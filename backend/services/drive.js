@@ -34,19 +34,38 @@ function validId(id) {
   return id;
 }
 
-// Nomes gerados pelo servidor, nunca derivados do nome original do arquivo.
-async function folder(request, parent, name) {
-  const key = parent + "/" + name;
+async function* list(request, parent, filter) {
+  const q = "trashed = false and '" + parent + "' in parents and " + filter;
+  const params = new URLSearchParams({ q, fields: "nextPageToken,files(id,name)", pageSize: "1000" });
+  while (true) {
+    const page = await (await request(api + "?" + params)).json();
+    yield* page.files;
+    if (!page.nextPageToken) return;
+    params.set("pageToken", page.nextPageToken);
+  }
+}
+
+// A busca usa apenas valores fixos e IDs numéricos, nunca a razão social.
+async function folder(request, parent, name, company) {
+  const key = parent + "/" + (company ? "id:" + company : name);
   if (!pending.has(key)) {
     pending.set(key, (async () => {
-      const q = "trashed = false and '" + parent + "' in parents and name = '" +
-        name + "' and mimeType = '" + folderType + "'";
-      const result = await request(api + "?" + new URLSearchParams({ q, fields: "files(id)" }));
-      const { files } = await result.json();
-      if (files.length) return validId(files[0].id);
+      const match = company
+        ? "(appProperties has { key='empresa' and value='" + company + "' } or name = 'Empresa " + company + "')"
+        : "name = '" + name + "'";
+      const filter = "mimeType = '" + folderType + "' and " + match;
+      const metadata = company ? { name, appProperties: { empresa: company } } : { name };
+      const headers = { "Content-Type": "application/json" };
+      for await (const item of list(request, parent, filter)) {
+        const id = validId(item.id);
+        if (company && item.name !== name) {
+          await request(api + "/" + id, { method: "PATCH", headers, body: JSON.stringify(metadata) });
+        }
+        return id;
+      }
       const created = await request(api, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, parents: [parent], mimeType: folderType }),
+        method: "POST", headers,
+        body: JSON.stringify({ ...metadata, parents: [parent], mimeType: folderType }),
       });
       return validId((await created.json()).id);
     })().finally(() => pending.delete(key)));
@@ -54,16 +73,40 @@ async function folder(request, parent, name) {
   return pending.get(key);
 }
 
-async function upload(file, company, month, type) {
-  if (!/^\d+$/.test(company) || !/^\d+$/.test(type) || !/^\d{4}-\d{2}$/.test(month))
+// Reserva local e síncrona após a consulta para envios simultâneos na mesma instância.
+// O identificador permanente continua sendo o ID do Drive, não o número do arquivo.
+const recent = new Map();
+async function nextName(request, parent, prefix, extension) {
+  let max = 0;
+  for await (const item of list(request, parent, "name contains '" + prefix + "'")) {
+    if (!item.name.startsWith(prefix)) continue;
+    const match = /^(\d{3,9})\.(pdf|jpe?g)$/i.exec(item.name.slice(prefix.length));
+    if (match) max = Math.max(max, Number(match[1]));
+  }
+  const key = parent + "/" + prefix;
+  const number = Math.max(max, recent.get(key) || 0) + 1;
+  recent.set(key, number);
+  if (recent.size > 2000) recent.delete(recent.keys().next().value);
+  return prefix + String(number).padStart(3, "0") + extension;
+}
+
+async function upload(file, company, month, type, { razao_social, documento } = {}) {
+  if (!/^\d+$/.test(company) || !/^\d+$/.test(type) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month))
     throw new Error("Destino inválido");
   const request = await authorize();
-  let parent = "root";
-  for (const name of ["Sistema Contabil", "Empresa " + company, ...month.split("-")])
-    parent = await folder(request, parent, name);
+  const [year, mm] = month.split("-");
+  const companyName = String(razao_social || "").normalize("NFC")
+    .replace(/[\\/:*?"<>|\x00-\x1f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 120) || "Empresa";
+  const label = String(documento || "").normalize("NFD").replace(/\p{M}/gu, "")
+    .toUpperCase().replace(/[^A-Z0-9]+/g, "_").slice(0, 80).replace(/^_+|_+$/g, "") || "DOC_" + type;
+  const root = await folder(request, "root", "Sistema Contabil");
+  const client = await folder(request, root, String(company).padStart(4, "0") + " - " + companyName, String(company));
+  const parent = await folder(request, await folder(request, client, year), mm);
+  const name = await nextName(request, parent, label + "_" + mm + "-" + year + "_",
+    file.mimetype === "application/pdf" ? ".pdf" : ".jpg");
   const boundary = randomUUID();
   const metadata = JSON.stringify({
-    name: type + "-" + randomUUID() + (file.mimetype === "application/pdf" ? ".pdf" : ".jpg"),
+    name,
     parents: [parent], appProperties: { empresa: String(company), competencia: month },
   });
   const body = new Blob([
