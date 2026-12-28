@@ -1,3 +1,4 @@
+import Informacoes from './Informacoes';
 import './App.css'
 import { useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
@@ -76,6 +77,9 @@ function App() {
     <ToastProvider>
       <div className={`app-root ${isAuthed ? 'app-root--authed' : 'app-root--login'}`}>
         <Routes>
+          <Route path="/sobre" element={<Informacoes pagina="sobre" />} />
+          <Route path="/privacidade" element={<Informacoes pagina="privacidade" />} />
+          <Route path="/termos" element={<Informacoes pagina="termos" />} />
           <Route
             path="/"
             element={(
