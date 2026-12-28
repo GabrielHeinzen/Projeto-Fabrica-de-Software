@@ -1410,7 +1410,8 @@ app.get("/documentos-recebidos", autenticarToken, contadorAtivo, (req, res) => {
       ec.razao_social,
       td.nome AS documento,
       ed.nome_arquivo,
-      ed.mes_referencia,
+      DATE_FORMAT(ed.mes_referencia, '%Y-%m-%d') AS mes_referencia,
+      ed.id_cliente,
       ed.url_arquivo LIKE 'drive:%' AS no_drive,
       CASE WHEN ad.indisponivel = 1 THEN 'INDISPONIVEL'
            WHEN ad.lixeira = 1 THEN 'LIXEIRA' ELSE 'RECEBIDO' END AS estado,

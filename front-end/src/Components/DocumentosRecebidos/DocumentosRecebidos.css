@@ -86,3 +86,47 @@
 .recebidos-confirmacao > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
 .recebidos-confirmacao button:last-child { background: #a93226; color: white; border-color: #a93226; }
 .recebidos-confirmacao button:disabled { opacity: .65; cursor: wait; }
+
+.recebidos-filtros {
+    display: grid;
+    grid-template-columns: minmax(190px, 1fr) minmax(180px, 2fr) auto;
+    align-items: end;
+    gap: 14px;
+    margin: 16px 0 22px;
+}
+
+.recebidos-filtros label {
+    display: grid;
+    min-width: 0;
+    gap: 7px;
+    color: #203749;
+    font-weight: 600;
+}
+
+.recebidos-filtros select,
+.recebidos-filtros button {
+    min-width: 0;
+    width: 100%;
+    height: 42px;
+    padding: 0 12px;
+    border: 1px solid #c9d5da;
+    border-radius: 10px;
+    background: white;
+    color: #203749;
+    font: 400 1rem Georgia, serif;
+    text-shadow: none;
+    cursor: pointer;
+}
+
+.recebidos-filtros button {
+    color: #215d61;
+    border-color: #83b1ad;
+    white-space: nowrap;
+}
+
+.recebidos-filtros button:hover:not(:disabled) { background: #e6f4f2; }
+.recebidos-filtros button:disabled { opacity: .55; cursor: default; }
+.recebidos-filtros :focus-visible { outline: 2px solid #286e70; outline-offset: 2px; }
+@media (max-width: 950px) {
+    .recebidos-filtros { grid-template-columns: minmax(0, 1fr); }
+}
