@@ -5,6 +5,11 @@ import '../MinhasEmpresas/MinhasEmpresas.css';
 import './Usuarios.css';
 import { useToast } from '../Toast/ToastProvider';
 
+function authHeaders() {
+  const token = JSON.parse(localStorage.getItem('authUser') || '{}')?.token;
+  return { Authorization: `Bearer ${token || ''}` };
+}
+
 const buildIniciais = (nome) => {
   if (!nome) {
     return 'U';
@@ -68,7 +73,7 @@ function Usuarios({ userName = 'Usuario', onLogout, onNavigate }) {
     setErro('');
 
     try {
-      const resposta = await fetch(`${apiBaseUrl}/contador`);
+      const resposta = await fetch(`${apiBaseUrl}/contador`, { headers: authHeaders() });
 
       if (!resposta.ok) {
         throw new Error('Falha ao carregar usuarios');
@@ -157,6 +162,7 @@ function Usuarios({ userName = 'Usuario', onLogout, onNavigate }) {
       const resposta = await fetch(`${apiBaseUrl}/contador/${usuarioId}`, {
         method: 'PUT',
         headers: {
+          ...authHeaders(),
           'Content-Type': 'application/json'
         },
         body: JSON.stringify(payload)
@@ -218,6 +224,7 @@ function Usuarios({ userName = 'Usuario', onLogout, onNavigate }) {
       const resposta = await fetch(`${apiBaseUrl}/register`, {
         method: 'POST',
         headers: {
+          ...authHeaders(),
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
@@ -289,7 +296,8 @@ function Usuarios({ userName = 'Usuario', onLogout, onNavigate }) {
 
     try {
       const resposta = await fetch(`${apiBaseUrl}/contador/${usuarioId}`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        headers: authHeaders()
       });
 
       const dados = await resposta.json().catch(() => ({}));
