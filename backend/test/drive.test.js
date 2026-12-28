@@ -73,8 +73,8 @@ const sync = require("../services/driveSync");
 const metadata = { id:"abc", mimeType:"application/pdf", appProperties:{empresa:"15"} };
 function setup(t, handler) {
   for (const k of ["DRIVE_CLIENT_ID","DRIVE_CLIENT_SECRET","DRIVE_REFRESH_TOKEN"]) process.env[k]="fake";
-  t.mock.method(global, "fetch", async url => url.includes("oauth2.googleapis.com")
-    ? Response.json({access_token:"mock"}) : handler(url));
+  t.mock.method(global, "fetch", async (url,opts) => url.includes("oauth2.googleapis.com")
+    ? Response.json({access_token:"mock"}) : handler(url, opts));
 }
 
 test("consulta na abertura distingue lixeira, restauração, 404 e falha temporária", async t => {
@@ -122,4 +122,23 @@ test("inventário incompleto não altera estados", async t => {
   await assert.rejects(drive.inventory(),/incompleto/);
   assert.equal(drive.state(undefined,15),"INDISPONIVEL");
   assert.equal(drive.state({...metadata,trashed:true},2),"INDISPONIVEL");
+});
+
+test("usa o ID reservado e os metadados de recuperação no multipart",async t=>{
+  setup(t,async (url,opts)=>{
+    if (url.includes("/generateIds?")) return Response.json({ids:["reserved1"]});
+    if (url.includes("/upload/")) {
+      const metadata=JSON.parse((await opts.body.text()).split("\r\n")[3]);
+      assert.equal(metadata.id,"reserved1");
+      assert.deepEqual(metadata.appProperties,{empresa:"15",competencia:"2026-12",tipo:"7",operacao:"op1"});
+      return Response.json({id:metadata.id});
+    }
+    if (url.includes("/reserved1?")) return Response.json({id:"reserved1"});
+    return Response.json({files:[{id:"folder",name:"0015 - Empresa"}]});
+  });
+  const id=await drive.reserveId();
+  assert.equal(id,"reserved1");
+  const file={mimetype:"application/pdf",buffer:Buffer.from("%PDF-")};
+  assert.equal(await drive.upload(file,"15","2026-12","7",{}, {drive_id:id,operacao:"op1"}),id);
+  assert.equal((await drive.inspect(id)).id,id);
 });
