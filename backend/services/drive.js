@@ -90,7 +90,18 @@ async function nextName(request, parent, prefix, extension) {
   return prefix + String(number).padStart(3, "0") + extension;
 }
 
-async function upload(file, company, month, type, { razao_social, documento } = {}) {
+async function reserveId() {
+  const request = await authorize();
+  const response = await request(api + "/generateIds?count=1&space=drive&type=files");
+  return validId((await response.json()).ids[0]);
+}
+
+async function inspect(id) {
+  const request = await authorize();
+  return (await request(api + "/" + validId(id) + "?fields=id,mimeType,appProperties,trashed")).json();
+}
+
+async function upload(file, company, month, type, { razao_social, documento } = {}, op) {
   if (!/^\d+$/.test(company) || !/^\d+$/.test(type) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month))
     throw new Error("Destino inválido");
   const request = await authorize();
@@ -107,7 +118,12 @@ async function upload(file, company, month, type, { razao_social, documento } = 
   const boundary = randomUUID();
   const metadata = JSON.stringify({
     name,
-    parents: [parent], appProperties: { empresa: String(company), competencia: month },
+    ...(op && { id: validId(op.drive_id) }),
+    parents: [parent],
+    appProperties: {
+      empresa: String(company), competencia: month, tipo: String(type),
+      ...(op && { operacao: op.operacao }),
+    },
   });
   const body = new Blob([
     "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n",
@@ -185,4 +201,4 @@ async function trash(id, company, beforeMove) {
   return true;
 }
 
-module.exports = { upload, download, inventory, state, trash };
+module.exports = { reserveId, inspect, upload, download, inventory, state, trash };
