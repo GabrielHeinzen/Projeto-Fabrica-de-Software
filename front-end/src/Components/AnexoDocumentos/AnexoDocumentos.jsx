@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useToast } from "../Toast/ToastProvider";
 import logoIcon from "../../assets/IconeContabilidade.jpeg";
 import "./AnexoDocumentos.css";
@@ -14,6 +14,19 @@ function arquivoPermitido({ name, type }) {
 
 function AnexoDocumentos({ userName = "Usuario", onLogout, onNavigate }) {
   const [enviando, setEnviando] = useState(false);
+  const dialogo = useRef(null);
+  const [troca, setTroca] = useState(null);
+  const [anterior, setAnterior] = useState("");
+  useEffect(() => {
+    if (troca) dialogo.current.showModal();
+  }, [troca]);
+
+  function responder(id) {
+    dialogo.current.close();
+    setTroca(null);
+    troca.resolve(id);
+  }
+
   const { showToast } = useToast();
 
   const [documentos, setDocumentos] = useState([]); // tipos de documentos cadastrados
@@ -168,6 +181,8 @@ function AnexoDocumentos({ userName = "Usuario", onLogout, onNavigate }) {
     if (enviando) return;
     setEnviando(true);
     try {
+      let avisos = false;
+      let cancelados = 0;
       for (const idDocumento of idsSelecionados) {
         const arquivo = arquivosSelecionados[idDocumento];
 
@@ -183,7 +198,7 @@ function AnexoDocumentos({ userName = "Usuario", onLogout, onNavigate }) {
         formData.append("id_tipo_documento", idDocumento);
         formData.append("competencia", competencia);
 
-        const resposta = await fetch(
+        const enviar = () => fetch(
           `${apiBaseUrl}/empresa/${empresaSelecionada.id_cliente}/documentos`,
           {
             method: "POST",
@@ -192,15 +207,29 @@ function AnexoDocumentos({ userName = "Usuario", onLogout, onNavigate }) {
           },
         );
 
-        if (!resposta.ok) {
-          const erroBackend = await resposta.json().catch(() => null);
-
-          throw new Error(
-            erroBackend?.mensagem ||
-              erroBackend?.erro ||
-              erroBackend?.message ||
-              "Erro ao enviar documento",
-          );
+        let resposta = await enviar();
+        let dados = await resposta.json().catch(() => null);
+        if (resposta.status === 409 && dados?.codigo === "CONFIRMAR_REENVIO") {
+          const opcoes = dados.anexos;
+          setAnterior(opcoes.length === 1 ? opcoes[0].id : "");
+          const escolhido = await new Promise(resolve => setTroca({
+            opcoes, resolve, arquivo: arquivo.name,
+            documento: documentos.find(doc => String(doc.id) === idDocumento)?.nome,
+          }));
+          if (!escolhido) {
+            cancelados++;
+            continue;
+          }
+          formData.append("substituir", escolhido);
+          resposta = await enviar();
+          dados = await resposta.json().catch(() => null);
+        }
+        if (!resposta.ok || !dados?.sucesso) {
+          throw new Error(dados?.mensagem || dados?.erro || dados?.message || "Erro ao enviar documento");
+        }
+        if (dados.aviso) {
+          avisos = true;
+          showToast(dados.aviso, "error", { title: "Confira o anexo anterior" });
         }
 
         // Se outro item do lote falhar, não repetir o que já foi confirmado.
@@ -209,7 +238,8 @@ function AnexoDocumentos({ userName = "Usuario", onLogout, onNavigate }) {
         setDocumentosSelecionados(prev => ({ ...prev, [idDocumento]: false }));
       }
 
-      showToast("Documentos enviados com sucesso!", "success", {
+      if (avisos || cancelados === idsSelecionados.length) return;
+      showToast(cancelados ? "Demais documentos enviados. Os cancelados continuam selecionados." : "Documentos enviados com sucesso!", "success", {
         title: "Sucesso",
       });
     } catch (erro) {
@@ -308,6 +338,33 @@ function AnexoDocumentos({ userName = "Usuario", onLogout, onNavigate }) {
         </nav>
       </aside>
 
+      <dialog className="reenvio" ref={dialogo} aria-labelledby="titulo-reenvio"
+        onCancel={e => { e.preventDefault(); responder(null); }}>
+        {troca && <>
+          <h2 id="titulo-reenvio">Deseja reenviar o documento?</h2>
+          <p>Já existe um anexo de <strong>{troca.documento}</strong> para <strong>{empresaSelecionada.razao_social}</strong> na competência {competencia.split("-").reverse().join("/")}.</p>
+          <div className="reenvio-arquivos">
+            {troca.opcoes.length === 1 ? (
+              <p><strong>Atual</strong> · {troca.opcoes[0].nome} (enviado em {troca.opcoes[0].enviado})</p>
+            ) : (
+              <label>Qual anexo deseja substituir?
+                <select value={anterior} onChange={e => setAnterior(e.target.value)}>
+                  <option value="">Selecione o arquivo anterior</option>
+                  {troca.opcoes.map(item => (
+                    <option key={item.id} value={item.id}>#{item.id} · {item.enviado} · {item.nome}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <p><strong>Novo</strong> · {troca.arquivo}</p>
+          </div>
+          <p>Após salvar o novo anexo, o Docorys vai mover o anterior para a lixeira do Google Drive.</p>
+          <div className="reenvio-acoes">
+            <button type="button" onClick={() => responder(null)}>Cancelar</button>
+            <button type="button" disabled={!anterior} onClick={() => responder(anterior)}>Reenviar</button>
+          </div>
+        </>}
+      </dialog>
       <div className="empresa-content">
         <header className="empresa-topbar">
           <div className="empresa-breadcrumb"></div>
@@ -452,6 +509,7 @@ function AnexoDocumentos({ userName = "Usuario", onLogout, onNavigate }) {
                             onChange={(e) => {
                               const arquivo = e.target.files[0];
                               if (!arquivo) return;
+                              e.target.value = "";
 
                               if (!arquivoPermitido(arquivo)) {
                                 e.target.value = "";
