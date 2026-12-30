@@ -60,3 +60,31 @@ FROM envio_drive_operacao WHERE id_envio IS NULL ORDER BY criado_em;
 ```
 
 Para testes locais use Node 24 e `node --test backend/test/*.test.js`. Os testes de recuperação usam SQLite em memória como simulação, sem reproduzir o bloqueio real do TiDB. Em homologação, valide com PDF e JPEG fictícios e confira o ID do recibo após o envio.
+
+## Reenvio de anexos
+
+O backend precisa de permissão CREATE no primeiro início para preparar
+`reenvio_drive`. Para antecipar a criação, use o SQL exportado como
+`schema` em `services/replacement.js`.
+
+O POST de documentos responde 409 com CONFIRMAR_REENVIO quando encontra
+anexos do Drive fora da lixeira para a mesma empresa, tipo e competência.
+Após confirmar, repita o POST com a mesma operação e o campo substituir
+contendo o id_envio escolhido. Cancelar pula apenas esse item do lote.
+A consulta usa o estado da última sincronização. Registros locais antigos
+e lançamentos sem anexo ficam fora da seleção.
+
+A tabela reenvio_drive registra o usuário, o envio anterior e a referência.
+A coluna operacao liga ao novo recibo em envio_drive_operacao.
+Somente após o commit do novo envio o serviço verifica o novo arquivo e
+solicita a lixeira do anterior. Uma restauração no Drive é preservada.
+
+Se houver aviso ou interrupção após o commit, confira os dois arquivos.
+Não há repetição automática da lixeira em operações já concluídas.
+Para localizar trocas que precisam de conferência, use
+
+```sql
+SELECT r.operacao, r.id_envio AS anterior, o.id_envio AS novo, r.id_contador, r.solicitado_em
+FROM reenvio_drive r JOIN envio_drive_operacao o ON r.operacao = o.operacao
+WHERE r.confirmado_em IS NULL AND o.id_envio IS NOT NULL;
+```

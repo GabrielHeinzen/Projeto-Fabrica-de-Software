@@ -11,7 +11,9 @@ const input = {
   file:{originalname:"DAS.pdf",buffer:Buffer.from("%PDF-"),mimetype:"application/pdf"},
 };
 
-function fixture(t) {
+const { createReplacement } = require("../services/replacement");
+
+function fixture(t, replace = false) {
   const sql = new DatabaseSync(":memory:");
   t.after(() => sql.close());
   sql.exec(`
@@ -23,6 +25,8 @@ function fixture(t) {
       nome_arquivo TEXT, url_arquivo TEXT);
     CREATE TABLE anexo_drive_estado (id_envio INTEGER, referencia TEXT, lixeira INTEGER, indisponivel INTEGER);
   `);
+  sql.exec("CREATE TABLE reenvio_drive (operacao TEXT PRIMARY KEY,id_envio INTEGER,referencia TEXT,id_contador INTEGER,confirmado_em TEXT)");
+  sql.function("DATE_FORMAT", (value, format) => value);
   const fault = {};
   const db = {
     async query(query,args=[]) {
@@ -54,8 +58,19 @@ function fixture(t) {
       return op.drive_id;
     },
   };
-  const recovery = createRecovery(db,drive);
-  return {db,drive,recovery,items,fault,docs:()=>sql.prepare("SELECT * FROM envio_documento").all()};
+  const moved = [];
+  drive.trash = async id => {
+    assert.equal(sql.isTransaction, false);
+    assert.ok(sql.prepare("SELECT id_envio FROM envio_documento WHERE url_arquivo='drive:file1'").get());
+    if (fault.trash) throw Error("offline");
+    moved.push(id);
+    return true;
+  };
+  const replacement = createReplacement(db,drive,{
+    save: async doc => db.query("INSERT INTO anexo_drive_estado VALUES (?,?,1,0)",[doc.id_envio,doc.url_arquivo])
+  }, () => "LEFT JOIN anexo_drive_estado ad ON ad.id_envio=ed.id_envio");
+  const recovery = createRecovery(db,drive,replace ? replacement : undefined);
+  return {sql,moved,db,drive,recovery,items,fault,docs:()=>sql.prepare("SELECT * FROM envio_documento").all()};
 }
 
 test("reserva indisponível impede upload",async t=>{
@@ -121,4 +136,67 @@ test("registro opcional sem arquivo não exige o Drive",async t=>{
   await f.recovery.send({...input,file:null});
   assert.equal(f.docs()[0].url_arquivo,null);
   assert.equal(f.items.size,0);
+});
+
+function existing(t) {
+  const f = fixture(t,true);
+  f.sql.exec(`INSERT INTO envio_documento VALUES
+    (1,15,1,'2026-12-01','2026-12-02','ENVIADO','a.pdf','drive:a'),
+    (2,15,1,'2026-12-01','2026-12-03','ENVIADO','b.pdf','drive:b'),
+    (3,16,1,'2026-12-01','2026-12-02','ENVIADO','c.pdf','drive:c'),
+    (4,15,1,'2026-11-01','2026-12-02','ENVIADO','d.pdf','drive:d'),
+    (5,15,2,'2026-12-01','2026-12-02','ENVIADO','e.pdf','drive:e'),
+    (6,15,1,'2026-12-01','2026-12-02','ENVIADO','f.pdf','drive:f');
+    INSERT INTO anexo_drive_estado VALUES(6,'drive:f',1,0);`);
+  return f;
+}
+
+const confirmed = {...input, previous:"1", user:9};
+
+test("confirmação só lista anexos ativos da mesma empresa, tipo e competência", async t=>{
+  const f=existing(t);
+  await assert.rejects(f.recovery.send(input), err=>{
+    assert.deepEqual(err.choices.map(row=>row.id),["2","1"]);
+    return true;
+  });
+  for (const previous of ["3","4","5","6"])
+    await assert.rejects(f.recovery.send({...confirmed,previous}),{invalid:true});
+  await assert.rejects(f.recovery.send({...confirmed,file:null}),{invalid:true});
+  assert.equal(f.items.size,0);
+  assert.deepEqual(f.moved,[]);
+});
+
+test("substitui só o escolhido após commit e não repete a lixeira", async t=>{
+  const f=existing(t);
+  await f.recovery.send(confirmed);
+  await f.recovery.send({...confirmed,previous:"2"});
+  assert.deepEqual(f.moved,["a"]);
+  assert.equal(f.docs().length,7);
+  assert.equal(f.sql.prepare("SELECT id_contador FROM reenvio_drive WHERE confirmado_em IS NOT NULL").get().id_contador,9);
+});
+
+test("rollback preserva o anterior até recuperar o envio", async t=>{
+  const f=existing(t);
+  f.fault.write=true;
+  await assert.rejects(f.recovery.send(confirmed));
+  assert.deepEqual(f.moved,[]);
+  f.fault.write=false;
+  await f.recovery.recover(await f.recovery.listPending(),f.items);
+  assert.deepEqual(f.moved,["a"]);
+});
+
+test("falha de lixeira mantém o envio e devolve aviso", async t=>{
+  const f=existing(t);
+  f.fault.trash=true;
+  let warning;
+  assert.equal(await f.recovery.send({...confirmed,notify:v=>{warning=v;}}),7);
+  assert.match(warning,/Novo anexo salvo/);
+  assert.deepEqual(f.moved,[]);
+});
+
+test("apenas anexos na lixeira não exigem confirmação", async t=>{
+  const f=existing(t);
+  f.sql.exec("INSERT INTO anexo_drive_estado VALUES (1,'drive:a',1,0),(2,'drive:b',1,0)");
+  assert.equal(await f.recovery.send(input),7);
+  assert.deepEqual(f.moved,[]);
 });

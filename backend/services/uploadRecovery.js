@@ -28,7 +28,7 @@ function matches(op, item, drive) {
     item.appProperties.tipo === String(op.id_tipo_documento);
 }
 
-function createRecovery(pool, drive) {
+function createRecovery(pool, drive, replacement) {
   let ready = false;
   async function ensure() {
     if (ready) return;
@@ -42,13 +42,15 @@ function createRecovery(pool, drive) {
   }
 
   // Bloqueio curto, sem chamadas ao Google dentro da transação.
-  async function finish(key) {
+  async function finish(key, notify) {
+    let op, id, fresh;
     const conn = await pool.getConnection();
     try {
       await conn.beginTransaction();
-      const [[op]] = await conn.query(find + " FOR UPDATE", [key]);
+      [[op]] = await conn.query(find + " FOR UPDATE", [key]);
       if (!op) throw new Error("Operação ausente");
-      let id = op.id_envio;
+      id = op.id_envio;
+      fresh = !id;
       if (!id) {
         const [result] = await conn.query(insert, [
           op.competencia + "-01", op.dia, op.id_cliente, op.id_tipo_documento,
@@ -58,16 +60,27 @@ function createRecovery(pool, drive) {
         await conn.query("UPDATE envio_drive_operacao SET id_envio = ? WHERE operacao = ?", [id, key]);
       }
       await conn.commit();
-      return id;
     } catch (err) {
       await conn.rollback().catch(() => {});
       throw err;
     } finally {
       conn.release();
     }
+    await checkReplacement(op, fresh, notify);
+    return id;
   }
 
-  async function send({ file, company, type, month, day, names, key = randomUUID() }) {
+  async function checkReplacement(op, fresh, notify) {
+    const warning = await replacement?.complete(op, fresh);
+    if (warning) {
+      if (notify) notify(warning);
+      else console.warn("Reenvio exige conferência", op.operacao);
+    }
+  }
+
+  async function send({ file, company, type, month, day, names, key = randomUUID(), previous, user, notify }) {
+    if (!file && previous !== undefined)
+      throw Object.assign(new Error("Selecione um novo anexo."), { invalid: true });
     if (!file) {
       const [result] = await pool.query(insert, [month + "-01", day, company, type, null, null]);
       return result.insertId;
@@ -80,20 +93,33 @@ function createRecovery(pool, drive) {
     const digest = createHash("sha256").update(file.buffer).digest("hex");
     let [[op]] = await pool.query(find, [key]);
     if (!op) {
+      const bind = await replacement?.prepare({company, type, month, previous, user});
       const id = await drive.reserveId();
+      const conn = bind ? await pool.getConnection() : pool;
       try {
-        await pool.query(`INSERT INTO envio_drive_operacao
+        if (bind) await conn.beginTransaction();
+        await conn.query(`INSERT INTO envio_drive_operacao
           (operacao,drive_id,id_cliente,id_tipo_documento,competencia,dia,nome_original,resumo)
           VALUES (?,?,?,?,?,?,?,?)`, [key,id,company,type,month,day,file.originalname,digest]);
+        if (bind) {
+          await bind(conn, key);
+          await conn.commit();
+        }
       } catch (err) {
+        if (bind) await conn.rollback().catch(() => {});
         if (err.errno !== 1062) throw err;
+      } finally {
+        if (bind) conn.release();
       }
       [[op]] = await pool.query(find, [key]);
     }
     if (!op || op.resumo !== digest || op.competencia !== month || op.nome_original !== file.originalname ||
         String(op.id_cliente) !== company || String(op.id_tipo_documento) !== type)
       throw Object.assign(new Error("A seleção mudou. Selecione o arquivo novamente."), { invalid: true });
-    if (op.id_envio) return op.id_envio;
+    if (op.id_envio) {
+      await checkReplacement(op, false, notify);
+      return op.id_envio;
+    }
     try {
       const id = await drive.upload(file, company, month, type, names, op);
       if (id !== op.drive_id) throw new Error("ID inesperado");
@@ -103,11 +129,14 @@ function createRecovery(pool, drive) {
       if (!matches(op, item, drive)) throw err;
     }
     try {
-      return await finish(key);
+      return await finish(key, notify);
     } catch (err) {
       // Se o COMMIT chegou ao TiDB mas a resposta se perdeu, basta reler o recibo.
       const [[receipt]] = await pool.query(find, [key]).catch(() => [[]]);
-      if (receipt?.id_envio) return receipt.id_envio;
+      if (receipt?.id_envio) {
+        await checkReplacement(receipt, false, notify);
+        return receipt.id_envio;
+      }
       throw Object.assign(err, { stored: true });
     }
   }

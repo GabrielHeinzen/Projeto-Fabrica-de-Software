@@ -73,7 +73,7 @@ function contadorAtivo(req, res, next) {
 
 const receber = multer({
   storage: multer.memoryStorage(),
-  limits: { files: 1, fileSize: 25 * 1024 * 1024, fields: 3, fieldSize: 1024 },
+  limits: { files: 1, fileSize: 25 * 1024 * 1024, fields: 4, fieldSize: 1024 },
 }).single("documento");
 
 function validarUpload(req, res, next) {
@@ -131,7 +131,11 @@ db.getConnection((erro, conexao) => {
 // Configuração do serviço responsável pelo envio automático
 // de notificações por e-mail aos usuários do sistema.
 const { createRecovery } = require("./services/uploadRecovery");
-const recovery = createRecovery(db.promise(), drive);
+const { createReplacement, schema: replacementSchema } = require("./services/replacement");
+const replacement = createReplacement(db.promise(), drive, {
+  save: (doc, status) => driveSync.save(doc, status),
+}, sync.joinState);
+const recovery = createRecovery(db.promise(), drive, replacement);
 const driveSync = sync.createSync(db.promise(), drive, recovery);
 const transporter = nodemailer.createTransport({
   service: "gmail",
@@ -794,16 +798,22 @@ app.post("/empresa/:id/documentos", autenticarToken, contadorAtivo, validarUploa
       });
 
       try {
+        let aviso;
         const idEnvio = await recovery.send({
+          previous: req.body.substituir, user: req.usuario.id,
+          notify: message => { aviso = message; },
           file: req.file, company: id, type: id_tipo_documento, month: competencia,
           day: hoje, names: resultadoDocumento[0], key: req.body.operacao,
         });
         return res.json({
-          sucesso: true, id_envio: idEnvio, id_empresa: id, id_tipo_documento,
+          sucesso: true, aviso, id_envio: idEnvio, id_empresa: id, id_tipo_documento,
           mensagem: req.file ? "Documento enviado com sucesso" : "Documento registrado sem anexo",
           status: "ENVIADO", possui_anexo: Boolean(req.file),
         });
       } catch (err) {
+        if (err.choices) return res.status(409).json({
+          codigo: "CONFIRMAR_REENVIO", anexos: err.choices, mensagem: err.message,
+        });
         if (err.invalid) return res.status(400).json({ mensagem: err.message });
         console.error("Falha no registro do envio", err.code || err.status);
         return res.status(503).json({
@@ -1781,6 +1791,12 @@ async function iniciar() {
     if (err.errno !== 1146) throw err;
     await pool.query(sync.schema);
   }
+  try {
+    await pool.query("SELECT operacao FROM reenvio_drive LIMIT 0");
+  } catch (err) {
+    if (err.errno !== 1146) throw err;
+    await pool.query(replacementSchema);
+  }
   app.listen(PORT, () => {
     console.log(`Servidor rodando na porta ${PORT}`);
     cron.schedule("*/30 * * * *", driveSync.run);
@@ -1789,6 +1805,6 @@ async function iniciar() {
 }
 
 iniciar().catch(err => {
-  console.error("Falha ao preparar anexo_drive_estado. Verifique o banco e a permissão CREATE.", err.code);
+  console.error("Falha ao preparar tabelas do Drive. Verifique o banco e a permissão CREATE.", err.code);
   process.exit(1);
 });
