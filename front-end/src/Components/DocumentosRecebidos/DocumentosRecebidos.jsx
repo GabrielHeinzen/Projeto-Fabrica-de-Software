@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FiEye, FiRefreshCw, FiTrash2 } from 'react-icons/fi';
 import { useToast } from '../Toast/ToastProvider';
 import logoIcon from '../../assets/IconeContabilidade.jpeg';
 import './DocumentosRecebidos.css';
@@ -28,9 +29,17 @@ function opcoesDosFiltros(documentos) {
     };
 }
 
-function filtrarDocumentos(documentos, empresa, mes) {
+const situacoes = {
+    RECEBIDO: 'Recebido',
+    LIXEIRA: 'Na lixeira',
+    INDISPONIVEL: 'Indisponível',
+    SEM_ANEXO: 'Sem anexo',
+};
+
+function filtrarDocumentos(documentos, empresa, mes, situacao) {
     return documentos.filter(doc =>
-        (!empresa || doc.chaveEmpresa === empresa) && (!mes || doc.mes === mes)
+        (!empresa || doc.chaveEmpresa === empresa) && (!mes || doc.mes === mes) &&
+        (!situacao || doc.estado === situacao)
     );
 }
 
@@ -39,10 +48,11 @@ function DocumentosRecebidos({ userName = 'Usuario', onLogout, onNavigate }) {
     const [documentos, setDocumentos] = useState([]);
     const [empresa, setEmpresa] = useState('');
     const [mes, setMes] = useState('');
+    const [situacao, setSituacao] = useState('');
     const [carregando, setCarregando] = useState(true);
     const [falha, setFalha] = useState(false);
     const opcoes = useMemo(() => opcoesDosFiltros(documentos), [documentos]);
-    const filtrados = filtrarDocumentos(documentos, empresa, mes);
+    const filtrados = filtrarDocumentos(documentos, empresa, mes, situacao);
 
     const dialogo = useRef(null);
     const [alvo, setAlvo] = useState(null);
@@ -169,7 +179,7 @@ function DocumentosRecebidos({ userName = 'Usuario', onLogout, onNavigate }) {
                 </div>
 
                 <nav className="empresa-nav">
-                    <button type="button" className="empresa-nav-item is-active" onClick={() => onNavigate && onNavigate('dashboard')}>Dashboard</button>
+                    <button type="button" className="empresa-nav-item" onClick={() => onNavigate && onNavigate('dashboard')}>Dashboard</button>
                     <button type="button" className="empresa-nav-item" onClick={() => onNavigate && onNavigate('empresas')}>Minhas Empresas</button>
                     <button type="button" className="empresa-nav-item" onClick={() => onNavigate && onNavigate('usuarios')}>Usuários</button>
                     <button type="button" className="empresa-nav-item" onClick={() => onNavigate && onNavigate('documentos')}>Documentos</button>
@@ -179,7 +189,7 @@ function DocumentosRecebidos({ userName = 'Usuario', onLogout, onNavigate }) {
                 </nav>
             </aside>
 
-            <div className="empresa-content">
+            <div className="empresa-content recebidos-pagina">
                 <header className="empresa-topbar">
                     <div className="empresa-breadcrumb"></div>
                     <div className="empresa-user">
@@ -194,7 +204,7 @@ function DocumentosRecebidos({ userName = 'Usuario', onLogout, onNavigate }) {
                     <div>
                         <span className="empresa-kicker">Gestão de documentos</span>
                         <h1>Documentos recebidos</h1>
-                        <p>Visualize todos os arquivos enviados pelas empresas.</p>
+                        <p>Consulte os envios por empresa, competência e situação.</p>
                     </div>
 
                     <div className="empresa-hero-badge">
@@ -203,100 +213,124 @@ function DocumentosRecebidos({ userName = 'Usuario', onLogout, onNavigate }) {
                     </div>
                 </section>
 
-                <div className="empresa-grid">
-                    <section className="empresa-card">
-                        <div className="empresa-card-header">
-                            <h2>Documentos Recebidos</h2>
-                            <span className="empresa-badge" aria-live="polite">
-                                {filtrados.length} {filtrados.length === 1 ? 'registro' : 'registros'}
-                            </span>
-                        </div>
+                <section className="empresa-card recebidos-card" aria-label="Consulta de documentos">
+                    <div className="empresa-card-header">
+                        <h2>Filtros</h2>
+                        <span className="empresa-badge" aria-live="polite">
+                            {filtrados.length} {filtrados.length === 1 ? 'registro' : 'registros'}
+                        </span>
+                    </div>
 
-                        <div className="recebidos-filtros">
-                            <label>Competência
-                                <select value={mes} onChange={e => setMes(e.target.value)}>
-                                    <option value="">Todas as competências</option>
-                                    {opcoes.meses.map(valor => (
-                                        <option key={valor} value={valor}>{valor.split('-').reverse().join('/')}</option>
-                                    ))}
-                                </select>
-                            </label>
-                            <label>Empresa
-                                <select value={empresa} onChange={e => setEmpresa(e.target.value)}>
-                                    <option value="">Todas as empresas</option>
-                                    {opcoes.empresas.map(([id, nome]) => (
-                                        <option key={id} value={id}>{nome}</option>
-                                    ))}
-                                </select>
-                            </label>
-                            <button type="button" disabled={!mes && !empresa}
-                                onClick={() => { setMes(''); setEmpresa(''); }}>
-                                Limpar filtros
+                    <div className="recebidos-filtros">
+                        <label>Competência
+                            <select value={mes} onChange={e => setMes(e.target.value)}>
+                                <option value="">Todas as competências</option>
+                                {opcoes.meses.map(valor => (
+                                    <option key={valor} value={valor}>{valor.split('-').reverse().join('/')}</option>
+                                ))}
+                            </select>
+                        </label>
+                        <label>Empresa
+                            <select value={empresa} onChange={e => setEmpresa(e.target.value)}>
+                                <option value="">Todas as empresas</option>
+                                {opcoes.empresas.map(([id, nome]) => (
+                                    <option key={id} value={id}>{nome}</option>
+                                ))}
+                            </select>
+                        </label>
+                        <label>Situação
+                            <select value={situacao} onChange={e => setSituacao(e.target.value)}>
+                                <option value="">Todas as situações</option>
+                                <option value="RECEBIDO">Recebidos</option>
+                                <option value="LIXEIRA">Na lixeira</option>
+                                <option value="INDISPONIVEL">Indisponíveis</option>
+                                <option value="SEM_ANEXO">Sem anexo</option>
+                            </select>
+                        </label>
+                        <button type="button" disabled={!mes && !empresa && !situacao}
+                            onClick={() => { setMes(''); setEmpresa(''); setSituacao(''); }}>
+                            Limpar filtros
+                        </button>
+                    </div>
+                    {carregando ? <p role="status">Carregando documentos…</p>
+                        : falha ? <p role="alert">Não foi possível carregar os documentos.</p>
+                        : !filtrados.length && (
+                            <p role="status">{documentos.length
+                                ? 'Nenhum documento encontrado para os filtros selecionados.'
+                                : 'Ainda não há documentos recebidos.'}</p>
+                        )}
+                    {!carregando && !falha && filtrados.length > 0 && (
+                        <table className="recebidos-tabela" aria-label="Documentos recebidos">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Obrigação</th>
+                                    <th scope="col">Empresa</th>
+                                    <th scope="col">Competência</th>
+                                    <th scope="col">Enviado em</th>
+                                    <th scope="col">Situação</th>
+                                    <th scope="col">Ações</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {filtrados.map(doc => {
+                                    const recebido = doc.estado === 'RECEBIDO';
+                                    const acao = recebido ? 'Visualizar' : 'Verificar novamente';
+                                    const contexto = [doc.documento, doc.rotuloEmpresa, doc.competencia].join(' · ');
+                                    return (
+                                        <tr key={doc.id}>
+                                            <th scope="row">
+                                                {doc.documento}
+                                                {doc.arquivo && <span className="recebidos-arquivo" title={doc.arquivo}>{doc.arquivo}</span>}
+                                            </th>
+                                            <td>{doc.rotuloEmpresa}</td>
+                                            <td data-label="Competência">{doc.competencia || '—'}</td>
+                                            <td data-label="Enviado em">{formatarData(doc.data)}</td>
+                                            <td><span className="recebidos-estado" data-estado={doc.estado}>
+                                                {situacoes[doc.estado] || 'Indisponível'}
+                                            </span></td>
+                                            <td>
+                                                <div className="recebidos-acoes">
+                                                    {doc.estado === 'SEM_ANEXO' ? '—' : (
+                                                        <button type="button" title={acao} aria-label={acao + ' · ' + contexto}
+                                                            onClick={() => visualizar(doc.id)}>
+                                                            {recebido ? <FiEye aria-hidden="true" /> : <FiRefreshCw aria-hidden="true" />}
+                                                        </button>
+                                                    )}
+                                                    {doc.noDrive && recebido && (
+                                                        <button type="button" className="recebidos-excluir" title="Mover para a lixeira"
+                                                            aria-label={'Mover para a lixeira · ' + contexto}
+                                                            onClick={() => {
+                                                                setAlvo(doc);
+                                                                dialogo.current.showModal();
+                                                            }}>
+                                                            <FiTrash2 aria-hidden="true" />
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    )}
+                    <dialog ref={dialogo} className="recebidos-confirmacao"
+                        aria-labelledby="titulo-lixeira" onClose={() => setAlvo(null)}
+                        onCancel={e => { if (movendo) e.preventDefault(); }}>
+                        <h2 id="titulo-lixeira">Mover anexo para a lixeira?</h2>
+                        <p><strong>{alvo?.documento} · {alvo?.competencia}</strong><br />
+                            {alvo?.rotuloEmpresa}<br />{alvo?.arquivo}</p>
+                        <p>O arquivo irá para a lixeira do Google Drive. Se for o último envio válido,
+                            a obrigação voltará a ficar pendente. A restauração é feita pelo Drive.</p>
+                        <div>
+                            <button type="button" disabled={movendo}
+                                onClick={() => dialogo.current.close()}>Cancelar</button>
+                            <button type="button" disabled={movendo} onClick={excluir}>
+                                {movendo ? 'Movendo…' : 'Mover para a lixeira'}
                             </button>
                         </div>
-                        {carregando ? <p role="status">Carregando documentos…</p>
-                            : falha ? <p role="alert">Não foi possível carregar os documentos.</p>
-                            : !filtrados.length && (
-                                <p role="status">{documentos.length
-                                    ? 'Nenhum documento encontrado para os filtros selecionados.'
-                                    : 'Ainda não há documentos recebidos.'}</p>
-                            )}
-                        <ul className="empresa-doc-list">
-                            {filtrados.map((doc) => (
-                                <li key={doc.id}>
-                                    <div>
-                                        <strong>{doc.documento}</strong>
-
-                                        <span>Empresa: {doc.rotuloEmpresa}</span>
-
-                                        <span>Arquivo: {doc.arquivo}</span>
-                                        {doc.competencia && <span>Competência: {doc.competencia}</span>}
-
-                                        <span>Enviado em: {formatarData(doc.data)}</span>
-                                    </div>
-
-                                    <div className="empresa-doc-actions recebidos-acoes">
-                                        <span className="empresa-status">
-                                            {doc.estado === 'LIXEIRA' ? 'Na lixeira do Drive'
-                                                : doc.estado === 'INDISPONIVEL' ? 'Indisponível' : 'Recebido'}
-                                        </span>
-
-                                        <button type="button" onClick={() => visualizar(doc.id)}
-                                            className="empresa-primary"
-                                        >
-                                            {doc.estado === 'RECEBIDO' ? 'Visualizar' : 'Verificar novamente'}
-                                        </button>
-                                        {doc.noDrive && doc.estado === 'RECEBIDO' && (
-                                            <button type="button" className="recebidos-excluir"
-                                                onClick={() => {
-                                                    setAlvo(doc);
-                                                    dialogo.current.showModal();
-                                                }}>
-                                                Excluir
-                                            </button>
-                                        )}
-                                    </div>
-                                </li>
-                            ))}
-                        </ul>
-                        <dialog ref={dialogo} className="recebidos-confirmacao"
-                            aria-labelledby="titulo-lixeira" onClose={() => setAlvo(null)}
-                            onCancel={e => { if (movendo) e.preventDefault(); }}>
-                            <h2 id="titulo-lixeira">Mover anexo para a lixeira?</h2>
-                            <p><strong>{alvo?.documento} · {alvo?.competencia}</strong><br />
-                                {alvo?.rotuloEmpresa}<br />{alvo?.arquivo}</p>
-                            <p>O arquivo irá para a lixeira do Google Drive. Se for o último envio válido,
-                                a obrigação voltará a ficar pendente. A restauração é feita pelo Drive.</p>
-                            <div>
-                                <button type="button" disabled={movendo}
-                                    onClick={() => dialogo.current.close()}>Cancelar</button>
-                                <button type="button" disabled={movendo} onClick={excluir}>
-                                    {movendo ? 'Movendo…' : 'Mover para a lixeira'}
-                                </button>
-                            </div>
-                        </dialog>
-                    </section>
-                </div>
+                    </dialog>
+                </section>
             </div>
         </div>
     );
