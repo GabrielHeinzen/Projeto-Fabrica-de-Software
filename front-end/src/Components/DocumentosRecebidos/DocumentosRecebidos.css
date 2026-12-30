@@ -140,8 +140,8 @@
     font-size: .875rem;
     padding-block: 11px;
 }
-.recebidos-tabela thead th:first-child { width: 28%; border-radius: 10px 0 0 10px; }
-.recebidos-tabela thead th:nth-child(2) { width: 23%; }
+.recebidos-tabela thead th:first-child { width: 25%; border-radius: 10px 0 0 10px; }
+.recebidos-tabela thead th:nth-child(2) { width: 22%; }
 .recebidos-tabela thead th:nth-child(3) { width: 12%; }
 .recebidos-tabela thead th:nth-child(4) { width: 12%; }
 .recebidos-tabela thead th:nth-child(5) { width: 13%; }
@@ -189,7 +189,7 @@
 
 @container recebidos (min-width: 801px) and (max-width: 940px) {
     .recebidos-tabela :is(th, td) { padding-inline: 5px; }
-    .recebidos-tabela thead th:first-child { width: 25%; }
+    .recebidos-tabela thead th:first-child { width: 23%; }
     .recebidos-tabela thead th:nth-child(3) { width: 13%; }
     .recebidos-tabela thead th:nth-child(5) { width: 14%; }
     .recebidos-estado { font-size: .75rem; padding-inline: 6px; }
@@ -229,3 +229,66 @@
 @media (max-width: 540px) {
     .empresa-card.recebidos-card { padding: 16px; }
 }
+
+.recebidos-acoes .recebidos-relogio:not(:hover) {
+    background: #f2f5f7;
+    color: #365367;
+}
+@container recebidos (min-width: 801px) and (max-width: 900px) {
+    .recebidos-acoes { gap: 4px; }
+    .recebidos-acoes button { width: 32px; height: 34px; }
+}
+@container recebidos (max-width: 800px) {
+    .recebidos-tabela td:last-child { grid-column: 1 / -1; }
+    .recebidos-acoes { justify-content: flex-start; }
+}
+.recebidos-historico {
+    margin: auto;
+    width: min(490px, 92vw);
+    max-height: 82dvh;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    padding: clamp(18px, 4vw, 28px);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    background: white;
+    color: var(--ink);
+    box-shadow: 0 20px 60px #102a4326;
+    line-height: 1.45;
+}
+.recebidos-historico::backdrop { background: rgb(15 36 47 / 50%); }
+.recebidos-historico header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.recebidos-historico h2 { font-size: 1.28rem; line-height: 1.25; }
+.recebidos-historico button {
+    cursor: pointer;
+    color: #215d61;
+    background: #edf6f5;
+    border: none;
+    border-radius: 10px;
+    padding: 9px;
+    font: inherit;
+}
+.recebidos-historico header button { display: grid; font-size: 18px; }
+.recebidos-historico button:hover { background: #dceeed; }
+.recebidos-historico :is(button,summary):focus-visible { outline: 2px solid #286e70; outline-offset: 3px; }
+.recebidos-historico p { font-size: .925rem; color: #526572; margin-top: 4px; }
+.recebidos-historico > p:first-of-type { padding-bottom: 16px; margin-bottom: 20px; border-bottom: 1px solid var(--border); }
+.recebidos-historico ol { list-style: none; margin-left: 6px; }
+.recebidos-historico li { position: relative; padding: 0 0 22px 22px; border-left: 2px solid #e1ecea; }
+.recebidos-historico li:last-child { border-color: transparent; padding-bottom: 0; }
+.recebidos-historico li::before {
+    content: "";
+    position: absolute;
+    top: 5px;
+    left: -6px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #25826b;
+    box-shadow: 0 0 0 4px white;
+}
+.recebidos-historico li[data-evento="REENVIO"]::before { background: #bf771d; }
+.recebidos-historico li:is([data-evento="EXCLUSAO"],[data-evento="LIXEIRA"])::before { background: #b44b42; }
+.recebidos-historico li[data-evento="SEM_ANEXO"]::before { background: #677d8a; }
+.recebidos-historico summary { cursor: pointer; color: #215d61; font-size: .9rem; width: fit-content; margin-top: 6px; }
+.recebidos-historico details[open] { padding: 4px 12px 10px; background: #f4f8f8; border-radius: 10px; margin-top: 8px; }
