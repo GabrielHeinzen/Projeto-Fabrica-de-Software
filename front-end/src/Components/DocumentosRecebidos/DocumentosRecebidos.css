@@ -47,12 +47,7 @@
     gap: 14px;
 }
 
-.empresa-doc-actions.recebidos-acoes {
-    flex-wrap: wrap;
-    gap: 10px;
-}
-
-.recebidos-excluir, .recebidos-confirmacao button {
+.recebidos-confirmacao button {
     cursor: pointer;
     font: inherit;
     border-radius: 24px;
@@ -62,13 +57,6 @@
     background: white;
     text-shadow: none;
 }
-
-.recebidos-excluir {
-    color: #9e3026;
-    border-color: #e5b3ae;
-}
-
-.recebidos-excluir:hover { background: #fff0ed; }
 
 .recebidos-confirmacao {
     margin: auto;
@@ -89,10 +77,10 @@
 
 .recebidos-filtros {
     display: grid;
-    grid-template-columns: minmax(190px, 1fr) minmax(180px, 2fr) auto;
+    grid-template-columns: minmax(200px, 1fr) minmax(0, 2fr) minmax(180px, 1fr) auto;
     align-items: end;
     gap: 14px;
-    margin: 16px 0 22px;
+    margin-bottom: 6px;
 }
 
 .recebidos-filtros label {
@@ -113,7 +101,7 @@
     border-radius: 10px;
     background: white;
     color: #203749;
-    font: 400 1rem Georgia, serif;
+    font: 400 .925rem Georgia, serif;
     text-shadow: none;
     cursor: pointer;
 }
@@ -127,6 +115,148 @@
 .recebidos-filtros button:hover:not(:disabled) { background: #e6f4f2; }
 .recebidos-filtros button:disabled { opacity: .55; cursor: default; }
 .recebidos-filtros :focus-visible { outline: 2px solid #286e70; outline-offset: 2px; }
-@media (max-width: 950px) {
+
+.recebidos-pagina { min-width: 0; }
+.empresa-card.recebidos-card {
+    width: 100%;
+    min-width: 0;
+    container: recebidos / inline-size;
+}
+.recebidos-card * { text-shadow: none; }
+.recebidos-tabela {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    text-align: left;
+    color: var(--ink);
+    font-size: .95rem;
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+}
+.recebidos-tabela :is(th, td) { padding: 14px 10px; overflow-wrap: anywhere; }
+.recebidos-tabela thead th {
+    background: #eef5f5;
+    color: #31575c;
+    font-size: .875rem;
+    padding-block: 11px;
+}
+.recebidos-tabela thead th:first-child { width: 28%; border-radius: 10px 0 0 10px; }
+.recebidos-tabela thead th:nth-child(2) { width: 23%; }
+.recebidos-tabela thead th:nth-child(3) { width: 12%; }
+.recebidos-tabela thead th:nth-child(4) { width: 12%; }
+.recebidos-tabela thead th:nth-child(5) { width: 13%; }
+.recebidos-tabela thead th:last-child { text-align: center; border-radius: 0 10px 10px 0; }
+.recebidos-tabela tbody tr + tr { border-top: 1px solid var(--border); }
+.recebidos-tabela tbody tr:is(:hover, :focus-within) { background: #f5faf9; }
+.recebidos-arquivo {
+    display: block;
+    margin-top: 3px;
+    font-size: .875rem;
+    font-weight: normal;
+    color: var(--muted);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.recebidos-estado {
+    display: inline-block;
+    padding: 4px 9px;
+    border-radius: 16px;
+    font: 600 .8rem/1.4 system-ui, sans-serif;
+    background: #edf1f5;
+    color: #425468;
+}
+.recebidos-estado[data-estado="RECEBIDO"] { background: #e1f4ec; color: #116348; }
+.recebidos-estado[data-estado="LIXEIRA"] { background: #fceae7; color: #95372e; }
+.recebidos-estado[data-estado="INDISPONIVEL"] { background: #fff2da; color: #845210; }
+.recebidos-acoes { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.recebidos-acoes button {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    font-size: 18px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: #e2f2f1;
+    color: #165a5c;
+    cursor: pointer;
+}
+.recebidos-acoes .recebidos-excluir { color: #a03229; background: transparent; border-color: #eccac5; }
+.recebidos-acoes button:hover { background: #215d61; color: white; }
+.recebidos-acoes .recebidos-excluir:hover { background: #a93226; }
+.recebidos-acoes button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+@container recebidos (min-width: 801px) and (max-width: 940px) {
+    .recebidos-tabela :is(th, td) { padding-inline: 5px; }
+    .recebidos-tabela thead th:first-child { width: 25%; }
+    .recebidos-tabela thead th:nth-child(3) { width: 13%; }
+    .recebidos-tabela thead th:nth-child(5) { width: 14%; }
+    .recebidos-estado { font-size: .75rem; padding-inline: 6px; }
+}
+@container recebidos (max-width: 800px) {
+    .recebidos-filtros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .recebidos-tabela, .recebidos-tabela tbody { display: block; }
+    .recebidos-tabela thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+    .recebidos-tabela tbody tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        padding: 16px 0;
+        align-items: center;
+    }
+    .recebidos-tabela tbody :is(th, td) { padding: 0; }
+    .recebidos-tabela tbody th, .recebidos-tabela tbody td:first-of-type { grid-column: 1 / -1; }
+    .recebidos-tabela [data-label]::before {
+        content: attr(data-label);
+        display: block;
+        color: var(--muted);
+        font-size: .825rem;
+    }
+    .recebidos-acoes { justify-content: flex-end; }
+    .recebidos-acoes button { width: 42px; height: 42px; }
+    .recebidos-arquivo { white-space: normal; }
+}
+@container recebidos (max-width: 530px) {
     .recebidos-filtros { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 540px) {
+    .empresa-card.recebidos-card { padding: 16px; }
+}
+
+@media (prefers-color-scheme: dark) {
+    .empresa-card.recebidos-card {
+        --ink: #e1ebee;
+        --muted: #b6c3cb;
+        --card: #1e2126;
+        --border: #39414a;
+        --primary: #89d5cd;
+        color: var(--ink);
+        color-scheme: dark;
+    }
+    .recebidos-card .empresa-card-header h2,
+    .recebidos-card .empresa-badge,
+    .recebidos-filtros label { color: var(--ink); }
+    .recebidos-card .empresa-badge { background: #284640; }
+    .recebidos-filtros :is(button, select),
+    .recebidos-confirmacao, .recebidos-confirmacao button:first-child {
+        color: var(--ink);
+        background: #24292f;
+        border-color: #56626d;
+    }
+    .recebidos-filtros button:hover:not(:disabled),
+    .recebidos-tabela thead th { background: #29393b; color: #d3eeeb; }
+    .recebidos-tabela tbody tr:is(:hover, :focus-within) { background: #252e32; }
+    .recebidos-estado { background: #34404d; color: #e2eaf4; }
+    .recebidos-estado[data-estado="RECEBIDO"],
+    .recebidos-acoes button:not(:hover) { background: #1d443d; color: #a7ebd8; }
+    .recebidos-estado[data-estado="LIXEIRA"],
+    .recebidos-acoes .recebidos-excluir:not(:hover) { background: #4f2c2b; color: #ffb8af; border-color: #754843; }
+    .recebidos-estado[data-estado="INDISPONIVEL"] { background: #503d22; color: #ffdc9b; }
 }
