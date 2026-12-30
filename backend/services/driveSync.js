@@ -33,24 +33,29 @@ function flags(previous, state) {
 const select = `SELECT ed.id_envio, ed.id_cliente, ed.url_arquivo, ad.lixeira, ad.indisponivel
   FROM envio_documento ed ${joinState("ed")}`;
 
-function createSync(db, drive, recovery) {
+function createSync(db, drive, recovery, history) {
   let running = false;
   const touched = new Set();
 
-  async function save(doc, status, scheduled = false) {
+  async function save(doc, status, scheduled = false, internal = false) {
     const key = String(doc.id_envio);
     if (scheduled && touched.has(key)) return;
     if (running && !scheduled) touched.add(key);
     const [trash, unavailable] = flags(doc, status);
     if (scheduled && Number(doc.lixeira || 0) === trash &&
         Number(doc.indisponivel || 0) === unavailable) return;
-    await db.query(
-      `INSERT INTO anexo_drive_estado (id_envio, referencia, lixeira, indisponivel)
-       VALUES (?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE referencia = VALUES(referencia),
-         lixeira = VALUES(lixeira), indisponivel = VALUES(indisponivel)`,
-      [doc.id_envio, doc.url_arquivo, trash, unavailable],
-    );
+    const write = async (conn, previous) => {
+      const [nextTrash, nextUnavailable] = flags(previous, status);
+      await conn.query(
+        `INSERT INTO anexo_drive_estado (id_envio, referencia, lixeira, indisponivel)
+         VALUES (?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE referencia = VALUES(referencia),
+           lixeira = VALUES(lixeira), indisponivel = VALUES(indisponivel)`,
+        [doc.id_envio, doc.url_arquivo, nextTrash, nextUnavailable],
+      );
+    };
+    if (history) return history.observe(db, doc, status, internal, write);
+    await write(db, doc);
   }
 
   async function run() {
