@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useToast } from "../Toast/ToastProvider";
+import { cabecalhoSessao } from "../MeuPerfil/sessao";
 import logoIcon from "../../assets/IconeContabilidade.jpeg";
 import "./AnexoDocumentos.css";
 
@@ -12,7 +13,7 @@ function arquivoPermitido({ name, type }) {
   return false;
 }
 
-function AnexoDocumentos({ userName = "Usuario", onLogout, onNavigate }) {
+function AnexoDocumentos({ admin, userName = "Usuario", onLogout, onNavigate }) {
   const [enviando, setEnviando] = useState(false);
   const dialogo = useRef(null);
   const [troca, setTroca] = useState(null);
@@ -48,7 +49,7 @@ function AnexoDocumentos({ userName = "Usuario", onLogout, onNavigate }) {
   // Busca todas as empresas cadastradas no sistema
   const carregarEmpresas = async () => {
     try {
-      const resposta = await fetch(`${apiBaseUrl}/empresa`);
+      const resposta = await fetch(`${apiBaseUrl}/empresa`, { headers: cabecalhoSessao() });
 
       if (!resposta.ok) {
         throw new Error("Erro ao buscar empresas");
@@ -109,6 +110,7 @@ function AnexoDocumentos({ userName = "Usuario", onLogout, onNavigate }) {
     try {
       const resposta = await fetch(
         `${apiBaseUrl}/empresa/${idCliente}/documentos/status?competencia=${competenciaSelecionada}`,
+        { headers: cabecalhoSessao() },
       );
 
       if (!resposta.ok) {
@@ -306,13 +308,13 @@ function AnexoDocumentos({ userName = "Usuario", onLogout, onNavigate }) {
             Minhas Empresas
           </button>
 
-          <button
+          {admin && (<button
             type="button"
             className="empresa-nav-item"
             onClick={() => onNavigate && onNavigate("usuarios")}
           >
             Usuários
-          </button>
+          </button>)}
 
           <button
             type="button"
@@ -370,7 +372,8 @@ function AnexoDocumentos({ userName = "Usuario", onLogout, onNavigate }) {
           <div className="empresa-breadcrumb"></div>
 
           <div className="empresa-user">
-            <span className="empresa-user-name">{userName}</span>
+            <button type="button" className="empresa-user-name meu-perfil-abrir" title="Meu perfil"
+              onClick={() => onNavigate?.('perfil')}>{userName}</button>
 
             {onLogout && (
               <button

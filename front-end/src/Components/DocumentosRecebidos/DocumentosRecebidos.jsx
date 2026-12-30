@@ -128,7 +128,7 @@ function Historico({ doc, fechar }) {
     );
 }
 
-function DocumentosRecebidos({ userName = 'Usuario', onLogout, onNavigate }) {
+function DocumentosRecebidos({ admin, userName = 'Usuario', onLogout, onNavigate }) {
     const { showToast } = useToast();
     const [documentos, setDocumentos] = useState([]);
     const [empresa, setEmpresa] = useState('');
@@ -267,7 +267,7 @@ function DocumentosRecebidos({ userName = 'Usuario', onLogout, onNavigate }) {
                 <nav className="empresa-nav">
                     <button type="button" className="empresa-nav-item" onClick={() => onNavigate && onNavigate('dashboard')}>Dashboard</button>
                     <button type="button" className="empresa-nav-item" onClick={() => onNavigate && onNavigate('empresas')}>Minhas Empresas</button>
-                    <button type="button" className="empresa-nav-item" onClick={() => onNavigate && onNavigate('usuarios')}>Usuários</button>
+                    {admin && (<button type="button" className="empresa-nav-item" onClick={() => onNavigate && onNavigate('usuarios')}>Usuários</button>)}
                     <button type="button" className="empresa-nav-item" onClick={() => onNavigate && onNavigate('documentos')}>Documentos</button>
                     <button type="button" className="empresa-nav-item" onClick={() => onNavigate && onNavigate('anexo')}>Anexo de Documentos</button>
                     <button type="button" className="empresa-nav-item is-active" onClick={() => onNavigate && onNavigate('recebidos')}>Documentos Recebidos
@@ -279,7 +279,8 @@ function DocumentosRecebidos({ userName = 'Usuario', onLogout, onNavigate }) {
                 <header className="empresa-topbar">
                     <div className="empresa-breadcrumb"></div>
                     <div className="empresa-user">
-                        <span className="empresa-user-name">{userName}</span>
+                        <button type="button" className="empresa-user-name meu-perfil-abrir" title="Meu perfil"
+              onClick={() => onNavigate?.('perfil')}>{userName}</button>
                         {onLogout && (
                             <button type="button" className="empresa-logout" onClick={onLogout}>Sair</button>
                         )}

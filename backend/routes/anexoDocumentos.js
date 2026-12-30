@@ -99,7 +99,7 @@ router.post("/empresa/:id/documentos", autenticarToken, contadorAtivo, validarUp
 
 // Consulta o status dos documentos enviados por empresa,
 // considerando a competência informada na requisição.
-router.get("/empresa/:id/documentos/status", (req, res) => {
+router.get("/empresa/:id/documentos/status", autenticarToken, contadorAtivo, (req, res) => {
   const { id } = req.params;
   const { competencia } = req.query;
 

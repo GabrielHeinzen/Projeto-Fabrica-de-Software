@@ -1,10 +1,10 @@
 const router = require("express").Router();
 const db = require("../config/database");
-const { autenticarToken } = require("../middlewares/auth");
+const { autenticarToken, contadorAtivo, administrador } = require("../middlewares/auth");
 
 // Rotas responsáveis pelo gerenciamento das empresas,
 // contemplando cadastro, consulta, edição e exclusão.
-router.post("/empresa", (req, res) => {
+router.post("/empresa", autenticarToken, contadorAtivo, (req, res) => {
   const {
     cnpj,
     razao_social,
@@ -106,7 +106,7 @@ router.post("/empresa", (req, res) => {
   );
 });
 
-router.get("/empresa", (req, res) => {
+router.get("/empresa", autenticarToken, contadorAtivo, (req, res) => {
   const sql = "SELECT * FROM empresa_cliente";
 
   db.query(sql, (err, result) => {
@@ -122,7 +122,7 @@ router.get("/empresa", (req, res) => {
   });
 });
 
-router.delete("/empresa/:id", (req, res) => {
+router.delete("/empresa/:id", autenticarToken, contadorAtivo, administrador, (req, res) => {
   const { id } = req.params;
 
   const sql = "DELETE FROM empresa_cliente WHERE id_cliente = ?";
@@ -151,7 +151,7 @@ router.delete("/empresa/:id", (req, res) => {
 });
 
 
-router.put("/empresa/:id", (req, res) => {
+router.put("/empresa/:id", autenticarToken, contadorAtivo, (req, res) => {
   const { id } = req.params;
 
   const {
@@ -317,7 +317,7 @@ router.put("/empresa/:id", (req, res) => {
 });
 
 // Consulta os documentos obrigatórios vinculados a uma empresa
-router.get("/empresa/:id/documentos-vinculados", autenticarToken, (req, res) => {
+router.get("/empresa/:id/documentos-vinculados", autenticarToken, contadorAtivo, (req, res) => {
   const { id } = req.params;
 
   const sql = `

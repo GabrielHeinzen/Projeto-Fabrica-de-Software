@@ -42,17 +42,18 @@ const buildEditForm = (usuario) => ({
   nome: usuario.nome || '',
   email: usuario.email || '',
   telefone: usuario.telefone || '',
-  senha: ''
+  perfil: usuario.perfil
 });
 
 const initialForm = {
+  perfil: 'FUNCIONARIO',
   nome: '',
   email: '',
   senha: '',
   telefone: ''
 };
 
-function Usuarios({ userName = 'Usuario', onLogout, onNavigate }) {
+function Usuarios({ meuId, userName = 'Usuario', onLogout, onNavigate }) {
   const [usuarios, setUsuarios] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [erro, setErro] = useState('');
@@ -149,12 +150,16 @@ function Usuarios({ userName = 'Usuario', onLogout, onNavigate }) {
     const payload = {
       nome: editForm.nome,
       email: editForm.email,
-      telefone: editForm.telefone
+      telefone: editForm.telefone,
+      perfil: editForm.perfil
     };
 
-    if (editForm.senha) {
-      payload.senha = editForm.senha;
-    }
+    const anterior = usuarios.find(u => getUsuarioId(u) === usuarioId);
+    if (anterior?.perfil !== editForm.perfil && !window.confirm(
+      editForm.perfil === 'ADMIN'
+        ? 'Conceder a ' + editForm.nome + ' permissão para gerenciar usuários e excluir empresas?'
+        : 'Retirar as permissões administrativas de ' + editForm.nome + '?'
+    )) return;
 
     setSavingId(usuarioId);
 
@@ -183,6 +188,7 @@ function Usuarios({ userName = 'Usuario', onLogout, onNavigate }) {
             ...usuario,
             nome: editForm.nome,
             email: editForm.email,
+            perfil: editForm.perfil,
             telefone: editForm.telefone
           }
           : usuario
@@ -218,6 +224,7 @@ function Usuarios({ userName = 'Usuario', onLogout, onNavigate }) {
 
     const apiBaseUrl = getApiBaseUrl();
 
+    if (formData.perfil === 'ADMIN' && !window.confirm('Criar uma conta com permissão para gerenciar usuários e excluir empresas?')) return;
     setIsSubmitting(true);
 
     try {
@@ -230,6 +237,7 @@ function Usuarios({ userName = 'Usuario', onLogout, onNavigate }) {
         body: JSON.stringify({
           nome: formData.nome,
           email: formData.email,
+          perfil: formData.perfil,
           senha: formData.senha,
           telefone: formData.telefone
         })
@@ -408,7 +416,8 @@ function Usuarios({ userName = 'Usuario', onLogout, onNavigate }) {
           <div></div>
           
           <div className="empresa-user">
-            <span className="empresa-user-name">{userName}</span>
+            <button type="button" className="empresa-user-name meu-perfil-abrir" title="Meu perfil"
+              onClick={() => onNavigate?.('perfil')}>{userName}</button>
             {onLogout && (
               <button type="button" className="empresa-logout" onClick={onLogout}>
                 Sair
@@ -470,6 +479,7 @@ function Usuarios({ userName = 'Usuario', onLogout, onNavigate }) {
               <ul className="empresa-list">
                 {usuarios.map((usuario) => {
                   const usuarioId = getUsuarioId(usuario);
+                  const proprio = usuarioId === String(meuId);
                   const isEditing = editingId === usuarioId;
                   const isSaving = savingId === usuarioId;
                   const isDeleting = deletingId === usuarioId;
@@ -485,6 +495,7 @@ function Usuarios({ userName = 'Usuario', onLogout, onNavigate }) {
                           </div>
                           <div>
                             <strong>{formatTexto(usuario.nome)}</strong>
+                            <span className="perfil-etiqueta">{usuario.perfil === 'ADMIN' ? 'Administrador' : 'Funcionário'}</span>
                             <span className="empresa-list-subtitle">{formatTexto(usuario.email)}</span>
                           </div>
                         </div>
@@ -492,16 +503,16 @@ function Usuarios({ userName = 'Usuario', onLogout, onNavigate }) {
                           <button
                             type="button"
                             className="empresa-secondary empresa-action-button"
-                            onClick={() => handleEditStart(usuario)}
+                            onClick={() => proprio ? onNavigate('perfil') : handleEditStart(usuario)}
                             disabled={editDisabled || isEditing || isDeleting}
                           >
-                            {isEditing ? 'Editando' : 'Editar'}
+                            {proprio ? 'Meu perfil' : isEditing ? 'Editando' : 'Editar'}
                           </button>
                           <button
                             type="button"
                             className="empresa-danger empresa-action-button"
                             onClick={() => handleDeleteRequest(usuario)}
-                            disabled={isDeleting || isSaving || deleteDisabled}
+                            disabled={proprio || isDeleting || isSaving || deleteDisabled}
                           >
                             {isDeleting ? 'Excluindo...' : 'Excluir'}
                           </button>
@@ -547,13 +558,11 @@ function Usuarios({ userName = 'Usuario', onLogout, onNavigate }) {
                               />
                             </label>
                             <label className="empresa-field">
-                              <span>Senha (opcional)</span>
-                              <input
-                                type="password"
-                                value={editForm.senha}
-                                onChange={handleEditChange('senha')}
-                                placeholder="Manter senha atual"
-                              />
+                              <span>Perfil de acesso</span>
+                              <select className="perfil-selecao" value={editForm.perfil} onChange={handleEditChange('perfil')}>
+                                <option value="FUNCIONARIO">Funcionário</option>
+                                <option value="ADMIN">Administrador</option>
+                              </select>
                             </label>
                           </div>
                           <div className="empresa-edit-actions">
@@ -623,7 +632,15 @@ function Usuarios({ userName = 'Usuario', onLogout, onNavigate }) {
             </label>
 
             <label className="empresa-field">
-              <span>Senha *</span>
+                <span>Perfil de acesso</span>
+                <select className="perfil-selecao" value={formData.perfil} onChange={handleChange('perfil')}>
+                  <option value="FUNCIONARIO">Funcionário</option>
+                  <option value="ADMIN">Administrador</option>
+                </select>
+              </label>
+
+            <label className="empresa-field">
+                <span>Senha *</span>
               <input
                 type="password"
                 placeholder="Defina uma senha"
@@ -714,6 +731,14 @@ function Usuarios({ userName = 'Usuario', onLogout, onNavigate }) {
                   value={formData.telefone}
                   onChange={handleChange('telefone')}
                 />
+              </label>
+
+              <label className="empresa-field">
+                <span>Perfil de acesso</span>
+                <select className="perfil-selecao" value={formData.perfil} onChange={handleChange('perfil')}>
+                  <option value="FUNCIONARIO">Funcionário</option>
+                  <option value="ADMIN">Administrador</option>
+                </select>
               </label>
 
               <label className="empresa-field">
