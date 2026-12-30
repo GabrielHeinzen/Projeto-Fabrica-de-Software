@@ -28,7 +28,7 @@ function matches(op, item, drive) {
     item.appProperties.tipo === String(op.id_tipo_documento);
 }
 
-function createRecovery(pool, drive, replacement) {
+function createRecovery(pool, drive, replacement, history) {
   let ready = false;
   async function ensure() {
     if (ready) return;
@@ -57,6 +57,7 @@ function createRecovery(pool, drive, replacement) {
           op.nome_original, "drive:" + op.drive_id,
         ]);
         id = result.insertId;
+        await history?.finish(conn, key, id);
         await conn.query("UPDATE envio_drive_operacao SET id_envio = ? WHERE operacao = ?", [id, key]);
       }
       await conn.commit();
@@ -82,8 +83,12 @@ function createRecovery(pool, drive, replacement) {
     if (!file && previous !== undefined)
       throw Object.assign(new Error("Selecione um novo anexo."), { invalid: true });
     if (!file) {
-      const [result] = await pool.query(insert, [month + "-01", day, company, type, null, null]);
-      return result.insertId;
+      const register = async conn => {
+        const [result] = await conn.query(insert, [month + "-01", day, company, type, null, null]);
+        await history?.author(conn, user, null, result.insertId);
+        return result.insertId;
+      };
+      return history ? history.transaction(pool, register) : register(pool);
     }
     if (typeof key !== "string" || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(key))
       throw Object.assign(new Error("Identificador inválido"), { invalid: true });
@@ -95,21 +100,21 @@ function createRecovery(pool, drive, replacement) {
     if (!op) {
       const bind = await replacement?.prepare({company, type, month, previous, user});
       const id = await drive.reserveId();
-      const conn = bind ? await pool.getConnection() : pool;
+      const transactional = bind || history;
+      const conn = transactional ? await pool.getConnection() : pool;
       try {
-        if (bind) await conn.beginTransaction();
+        if (transactional) await conn.beginTransaction();
         await conn.query(`INSERT INTO envio_drive_operacao
           (operacao,drive_id,id_cliente,id_tipo_documento,competencia,dia,nome_original,resumo)
           VALUES (?,?,?,?,?,?,?,?)`, [key,id,company,type,month,day,file.originalname,digest]);
-        if (bind) {
-          await bind(conn, key);
-          await conn.commit();
-        }
+        await history?.author(conn, user, key, null);
+        if (bind) await bind(conn, key);
+        if (transactional) await conn.commit();
       } catch (err) {
-        if (bind) await conn.rollback().catch(() => {});
+        if (transactional) await conn.rollback().catch(() => {});
         if (err.errno !== 1062) throw err;
       } finally {
-        if (bind) conn.release();
+        if (transactional) conn.release();
       }
       [[op]] = await pool.query(find, [key]);
     }
