@@ -4,6 +4,7 @@
 const express = require("express");
 const cors = require("cors");
 const mysql = require("mysql2");
+const history = require("./services/history");
 const sync = require("./services/driveSync");
 const { createTrashHandler } = require("./services/driveTrash");
 const drive = require("./services/drive");
@@ -133,10 +134,10 @@ db.getConnection((erro, conexao) => {
 const { createRecovery } = require("./services/uploadRecovery");
 const { createReplacement, schema: replacementSchema } = require("./services/replacement");
 const replacement = createReplacement(db.promise(), drive, {
-  save: (doc, status) => driveSync.save(doc, status),
+  save: (doc, status) => driveSync.save(doc, status, false, true),
 }, sync.joinState);
-const recovery = createRecovery(db.promise(), drive, replacement);
-const driveSync = sync.createSync(db.promise(), drive, recovery);
+const recovery = createRecovery(db.promise(), drive, replacement, history);
+const driveSync = sync.createSync(db.promise(), drive, recovery, history);
 const transporter = nodemailer.createTransport({
   service: "gmail",
   auth: {
@@ -1350,6 +1351,9 @@ const PORT = process.env.PORT || 3001;
 
 // Lista todos os documentos enviados pelas empresas,
 // permitindo a consulta dos anexos registrados.
+app.get("/documentos-recebidos/:envio/historico", autenticarToken, contadorAtivo,
+  history.handler(db.promise()));
+
 app.post("/documentos-recebidos/:envio/lixeira", autenticarToken, contadorAtivo,
   createTrashHandler(db.promise(), drive, driveSync));
 
@@ -1797,6 +1801,18 @@ async function iniciar() {
   } catch (err) {
     if (err.errno !== 1146) throw err;
     await pool.query(replacementSchema);
+  }
+  for (const [table, ddl] of [
+    ["historico_documentos", history.schema],
+    ["envio_drive_operacao", require("./services/uploadRecovery").schema],
+    ["anexo_drive_auditoria", require("./services/driveTrash").schema],
+  ]) {
+    try {
+      await pool.query("SELECT 1 FROM " + table + " LIMIT 0");
+    } catch (err) {
+      if (err.errno !== 1146) throw err;
+      await pool.query(ddl);
+    }
   }
   app.listen(PORT, () => {
     console.log(`Servidor rodando na porta ${PORT}`);

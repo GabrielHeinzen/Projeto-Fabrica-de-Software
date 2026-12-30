@@ -51,7 +51,7 @@ function createTrashHandler(db, drive, sync) {
       confirmed = true;
       if (moved) await db.query(
         "UPDATE anexo_drive_auditoria SET confirmado_em = CURRENT_TIMESTAMP WHERE operacao = ?", [operation]);
-      await sync.save(doc, "LIXEIRA");
+      await sync.save(doc, "LIXEIRA", false, moved);
       return res.json({ estado: "LIXEIRA", mensagem: moved
         ? "Arquivo movido para a lixeira do Google Drive."
         : "O arquivo já estava na lixeira do Google Drive." });

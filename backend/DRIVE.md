@@ -88,3 +88,31 @@ SELECT r.operacao, r.id_envio AS anterior, o.id_envio AS novo, r.id_contador, r.
 FROM reenvio_drive r JOIN envio_drive_operacao o ON r.operacao = o.operacao
 WHERE r.confirmado_em IS NULL AND o.id_envio IS NOT NULL;
 ```
+
+## Histórico de movimentações
+
+Publicar o backend antes do frontend. O primeiro início precisa de CREATE
+para as tabelas ausentes. O SQL da nova tabela historico_documentos está em
+services/history.js. As tabelas envio_drive_operacao e anexo_drive_auditoria
+passam a ser preparadas na inicialização mesmo sem movimentações prévias.
+
+GET /documentos-recebidos/:envio/historico exige JWT e contador ativo.
+O servidor determina empresa, obrigação e competência pelo envio selecionado.
+A consulta abrange todas as versões desse grupo, incluindo registros sem arquivo.
+A interface permite apenas leitura. Visualizar e baixar não geram eventos.
+
+- Os novos envios guardam o autor da reserva e o horário do registro no banco.
+  Uma reserva pendente só aparece após a confirmação do envio.
+- Envios antigos podem ter apenas o dia. Reenvios e exclusões aproveitam
+  auditorias existentes. Quando não há nome salvo, a consulta usa o cadastro
+  atual do responsável ou seu identificador se o cadastro foi removido.
+- A troca inclui a situação da lixeira nos detalhes do reenvio.
+- Para alterações detectadas no Drive, a hora representa a verificação.
+  Não há identificação do operador externo. Uma exclusão seguida de restauração
+  entre duas verificações pode passar despercebida. Indisponibilidade isolada
+  não indica exclusão. O histórico dessas transições começa com esta versão.
+
+Para testar, use uma empresa fictícia e uma só competência. Envie um arquivo,
+substitua-o e abra o relógio nas duas linhas. Confira se a sequência é a mesma.
+Mova o novo arquivo para a lixeira, restaure no Drive e use Verificar novamente.
+Confirme que uma segunda verificação não cria outro evento de restauração.
