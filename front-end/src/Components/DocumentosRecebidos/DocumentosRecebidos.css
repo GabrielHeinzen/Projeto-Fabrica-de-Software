@@ -229,34 +229,3 @@
 @media (max-width: 540px) {
     .empresa-card.recebidos-card { padding: 16px; }
 }
-
-@media (prefers-color-scheme: dark) {
-    .empresa-card.recebidos-card {
-        --ink: #e1ebee;
-        --muted: #b6c3cb;
-        --card: #1e2126;
-        --border: #39414a;
-        --primary: #89d5cd;
-        color: var(--ink);
-        color-scheme: dark;
-    }
-    .recebidos-card .empresa-card-header h2,
-    .recebidos-card .empresa-badge,
-    .recebidos-filtros label { color: var(--ink); }
-    .recebidos-card .empresa-badge { background: #284640; }
-    .recebidos-filtros :is(button, select),
-    .recebidos-confirmacao, .recebidos-confirmacao button:first-child {
-        color: var(--ink);
-        background: #24292f;
-        border-color: #56626d;
-    }
-    .recebidos-filtros button:hover:not(:disabled),
-    .recebidos-tabela thead th { background: #29393b; color: #d3eeeb; }
-    .recebidos-tabela tbody tr:is(:hover, :focus-within) { background: #252e32; }
-    .recebidos-estado { background: #34404d; color: #e2eaf4; }
-    .recebidos-estado[data-estado="RECEBIDO"],
-    .recebidos-acoes button:not(:hover) { background: #1d443d; color: #a7ebd8; }
-    .recebidos-estado[data-estado="LIXEIRA"],
-    .recebidos-acoes .recebidos-excluir:not(:hover) { background: #4f2c2b; color: #ffb8af; border-color: #754843; }
-    .recebidos-estado[data-estado="INDISPONIVEL"] { background: #503d22; color: #ffdc9b; }
-}
