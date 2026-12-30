@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FiEye, FiRefreshCw, FiTrash2 } from 'react-icons/fi';
+import { FiEye, FiRefreshCw, FiTrash2, FiClock, FiX } from 'react-icons/fi';
 import { useToast } from '../Toast/ToastProvider';
 import logoIcon from '../../assets/IconeContabilidade.jpeg';
 import './DocumentosRecebidos.css';
@@ -43,6 +43,91 @@ function filtrarDocumentos(documentos, empresa, mes, situacao) {
     );
 }
 
+const titulos = {
+    ENVIO: 'Documento enviado',
+    REENVIO: 'Documento reenviado',
+    SEM_ANEXO: 'Registro sem anexo',
+    EXCLUSAO: 'Movido para a lixeira',
+    LIXEIRA: 'Arquivo na lixeira',
+    RESTAURADO: 'Arquivo restaurado',
+};
+
+function Movimento({ item }) {
+    const externo = ['LIXEIRA', 'RESTAURADO'].includes(item.evento);
+    const data = item.data?.includes('T')
+        ? new Date(item.data).toLocaleString('pt-BR', {
+            dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo',
+        })
+        : formatarData(item.data);
+    return (
+        <li data-evento={item.evento}>
+            <strong>{titulos[item.evento]}</strong>
+            <p>{externo ? 'Google Drive' : item.autor || 'Responsável não registrado'}
+                {' · '}{externo && 'Detectado em '}<time dateTime={item.data || undefined}>{data}</time>
+            </p>
+            {(item.arquivo || item.anterior || item.evento === 'REENVIO') && (
+                <details>
+                    <summary>Detalhes</summary>
+                    {item.anterior && <p>Anterior · {item.anterior}</p>}
+                    {item.arquivo && <p>{item.evento === 'REENVIO' ? 'Novo' : 'Arquivo'} · {item.arquivo}</p>}
+                    {item.evento === 'REENVIO' && <p>{item.confirmado
+                        ? 'Anexo anterior encaminhado à lixeira.'
+                        : 'A ida do anexo anterior para a lixeira não foi confirmada.'}</p>}
+                </details>
+            )}
+        </li>
+    );
+}
+
+function Historico({ doc, fechar }) {
+    const modal = useRef(null);
+    const [itens, setItens] = useState(null);
+    const [erro, setErro] = useState('');
+    const [tentativa, setTentativa] = useState(0);
+
+    useEffect(() => {
+        const janela = modal.current;
+        janela.showModal();
+        return () => janela.close();
+    }, []);
+
+    useEffect(() => {
+        const controle = new AbortController();
+        async function consultar() {
+            try {
+                const token = JSON.parse(localStorage.getItem('authUser') || '{}')?.token;
+                const resposta = await fetch(getApiBaseUrl() + '/documentos-recebidos/' + doc.id + '/historico', {
+                    headers: { Authorization: 'Bearer ' + token },
+                    signal: controle.signal,
+                });
+                const dados = await resposta.json();
+                if (!resposta.ok || !Array.isArray(dados)) throw new Error();
+                if (!controle.signal.aborted) setItens(dados);
+            } catch {
+                if (!controle.signal.aborted) setErro('Não foi possível carregar o histórico.');
+            }
+        }
+        consultar();
+        return () => controle.abort();
+    }, [doc.id, tentativa]);
+
+    return (
+        <dialog ref={modal} className="recebidos-historico" aria-labelledby="titulo-historico"
+            onCancel={e => { e.preventDefault(); fechar(); }}>
+            <header>
+                <h2 id="titulo-historico">Histórico de movimentações</h2>
+                <button type="button" aria-label="Fechar histórico" onClick={fechar}><FiX aria-hidden="true" /></button>
+            </header>
+            <p>{[doc.documento, doc.rotuloEmpresa, doc.competencia].filter(Boolean).join(' · ')}</p>
+            {erro ? <div role="alert">{erro} <button type="button"
+                onClick={() => { setErro(''); setTentativa(n => n + 1); }}>Tentar novamente</button></div>
+                : !itens ? <p role="status">Carregando histórico…</p>
+                : !itens.length ? <p role="status">Nenhuma movimentação registrada.</p>
+                : <ol>{itens.map((item, i) => <Movimento key={i} item={item} />)}</ol>}
+        </dialog>
+    );
+}
+
 function DocumentosRecebidos({ userName = 'Usuario', onLogout, onNavigate }) {
     const { showToast } = useToast();
     const [documentos, setDocumentos] = useState([]);
@@ -54,6 +139,7 @@ function DocumentosRecebidos({ userName = 'Usuario', onLogout, onNavigate }) {
     const opcoes = useMemo(() => opcoesDosFiltros(documentos), [documentos]);
     const filtrados = filtrarDocumentos(documentos, empresa, mes, situacao);
 
+    const [historico, setHistorico] = useState(null);
     const dialogo = useRef(null);
     const [alvo, setAlvo] = useState(null);
     const [movendo, setMovendo] = useState(false);
@@ -290,12 +376,16 @@ function DocumentosRecebidos({ userName = 'Usuario', onLogout, onNavigate }) {
                                             </span></td>
                                             <td>
                                                 <div className="recebidos-acoes">
-                                                    {doc.estado === 'SEM_ANEXO' ? '—' : (
+                                                    {doc.estado !== 'SEM_ANEXO' && (
                                                         <button type="button" title={acao} aria-label={acao + ' · ' + contexto}
                                                             onClick={() => visualizar(doc.id)}>
                                                             {recebido ? <FiEye aria-hidden="true" /> : <FiRefreshCw aria-hidden="true" />}
                                                         </button>
                                                     )}
+                                                    <button type="button" className="recebidos-relogio" title="Consultar histórico"
+                                                        aria-label={'Consultar histórico · ' + contexto} onClick={() => setHistorico(doc)}>
+                                                        <FiClock aria-hidden="true" />
+                                                    </button>
                                                     {doc.noDrive && recebido && (
                                                         <button type="button" className="recebidos-excluir" title="Mover para a lixeira"
                                                             aria-label={'Mover para a lixeira · ' + contexto}
@@ -314,6 +404,7 @@ function DocumentosRecebidos({ userName = 'Usuario', onLogout, onNavigate }) {
                             </tbody>
                         </table>
                     )}
+                    {historico && <Historico doc={historico} fechar={() => setHistorico(null)} />}
                     <dialog ref={dialogo} className="recebidos-confirmacao"
                         aria-labelledby="titulo-lixeira" onClose={() => setAlvo(null)}
                         onCancel={e => { if (movendo) e.preventDefault(); }}>
