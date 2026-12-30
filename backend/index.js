@@ -1396,7 +1396,8 @@ app.get("/documentos-recebidos", autenticarToken, contadorAtivo, (req, res) => {
       DATE_FORMAT(ed.mes_referencia, '%Y-%m-%d') AS mes_referencia,
       ed.id_cliente,
       ed.url_arquivo LIKE 'drive:%' AS no_drive,
-      CASE WHEN ad.indisponivel = 1 THEN 'INDISPONIVEL'
+      CASE WHEN NULLIF(TRIM(ed.url_arquivo), '') IS NULL THEN 'SEM_ANEXO'
+           WHEN ad.indisponivel = 1 THEN 'INDISPONIVEL'
            WHEN ad.lixeira = 1 THEN 'LIXEIRA' ELSE 'RECEBIDO' END AS estado,
       ed.data_envio
     FROM envio_documento ed
@@ -1405,8 +1406,8 @@ app.get("/documentos-recebidos", autenticarToken, contadorAtivo, (req, res) => {
       ON ec.id_cliente = ed.id_cliente
     INNER JOIN tipo_documento td
       ON td.id_tipo_documento = ed.id_tipo_documento
-    WHERE ed.url_arquivo IS NOT NULL
-    ORDER BY ed.data_envio DESC
+    WHERE NULLIF(TRIM(ed.url_arquivo), '') IS NOT NULL OR ed.status = 'ENVIADO'
+    ORDER BY ed.data_envio DESC, ed.id_envio DESC
   `;
 
   db.query(sql, (err, result) => {
