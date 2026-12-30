@@ -41,6 +41,8 @@ function Login({ onLoginSuccess }) {
 
         const usuarioLogado = {
           name: nomeUsuario,
+          id: dados.id,
+          perfil: dados.perfil,
           email: username,
           token: dados.token
         };

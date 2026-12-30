@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { cabecalhoSessao } from "../MeuPerfil/sessao";
 import logoIcon from "../../assets/IconeContabilidade.jpeg";
 import "../CadastroEmpresa/CadastroEmpresa.css";
 import "./MinhasEmpresas.css";
@@ -34,7 +35,7 @@ const buildEditForm = (empresa) => ({
   presta_servicos: parseFlag(empresa.presta_servicos) ? "sim" : "nao",
 });
 
-function MinhasEmpresas({ userName = "Usuario", onLogout, onNavigate }) {
+function MinhasEmpresas({ admin, userName = "Usuario", onLogout, onNavigate }) {
   const [empresas, setEmpresas] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [erro, setErro] = useState("");
@@ -61,7 +62,7 @@ function MinhasEmpresas({ userName = "Usuario", onLogout, onNavigate }) {
       setErro("");
 
       try {
-        const resposta = await fetch(`${apiBaseUrl}/empresa`);
+        const resposta = await fetch(`${apiBaseUrl}/empresa`, { headers: cabecalhoSessao() });
 
         if (!resposta.ok) {
           throw new Error("Falha ao carregar as empresas");
@@ -252,6 +253,7 @@ function MinhasEmpresas({ userName = "Usuario", onLogout, onNavigate }) {
       const resposta = await fetch(`${apiBaseUrl}/empresa/${empresaId}`, {
         method: "PUT",
         headers: {
+          ...cabecalhoSessao(),
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
@@ -345,6 +347,7 @@ function MinhasEmpresas({ userName = "Usuario", onLogout, onNavigate }) {
     try {
       const resposta = await fetch(`${apiBaseUrl}/empresa/${empresaId}`, {
         method: "DELETE",
+        headers: cabecalhoSessao(),
       });
 
       const dados = await resposta.json().catch(() => ({}));
@@ -426,6 +429,7 @@ function MinhasEmpresas({ userName = "Usuario", onLogout, onNavigate }) {
       const resposta = await fetch(`${apiBaseUrl}/empresa`, {
         method: "POST",
         headers: {
+          ...cabecalhoSessao(),
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
@@ -491,13 +495,13 @@ function MinhasEmpresas({ userName = "Usuario", onLogout, onNavigate }) {
             Minhas Empresas
           </button>
 
-          <button
+          {admin && (<button
             type="button"
             className="empresa-nav-item"
             onClick={() => onNavigate && onNavigate("usuarios")}
           >
             Usuarios
-          </button>
+          </button>)}
           <button
             type="button"
             className="empresa-nav-item"
@@ -526,7 +530,8 @@ function MinhasEmpresas({ userName = "Usuario", onLogout, onNavigate }) {
         <header className="empresa-topbar">
           <div className="empresa-breadcrumb"></div>
           <div className="empresa-user">
-            <span className="empresa-user-name">{userName}</span>
+            <button type="button" className="empresa-user-name meu-perfil-abrir" title="Meu perfil"
+              onClick={() => onNavigate?.('perfil')}>{userName}</button>
             {onLogout && (
               <button
                 type="button"
@@ -627,14 +632,14 @@ function MinhasEmpresas({ userName = "Usuario", onLogout, onNavigate }) {
                           >
                             {isEditing ? "Editando" : "Editar"}
                           </button>
-                          <button
+                          {admin && (<button
                             type="button"
                             className="empresa-danger empresa-action-button"
                             onClick={() => handleDeleteRequest(empresa)}
                             disabled={isDeleting || isSaving}
                           >
                             {isDeleting ? "Excluindo..." : "Excluir"}
-                          </button>
+                          </button>)}
                         </div>
                       </div>
 

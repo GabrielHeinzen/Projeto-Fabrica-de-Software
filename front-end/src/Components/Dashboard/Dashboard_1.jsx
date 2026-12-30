@@ -7,7 +7,7 @@ import Armazenamento from "./Armazenamento";
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3001";
 
 export default function Dashboard({
-  userName = "Usuario",
+  admin, userName = "Usuario",
   onLogout,
   onNavigate,
 }) {
@@ -284,13 +284,13 @@ export default function Dashboard({
           >
             Minhas Empresas
           </button>
-          <button
+          {admin && (<button
             type="button"
             className="empresa-nav-item"
             onClick={() => onNavigate && onNavigate("usuarios")}
           >
             Usuarios
-          </button>
+          </button>)}
           <button
             type="button"
             className="empresa-nav-item"
@@ -319,7 +319,8 @@ export default function Dashboard({
         <header className="empresa-topbar">
           <div className="empresa-breadcrumb"></div>
           <div className="empresa-user">
-            <span className="empresa-user-name">{userName}</span>
+            <button type="button" className="empresa-user-name meu-perfil-abrir" title="Meu perfil"
+              onClick={() => onNavigate?.('perfil')}>{userName}</button>
             {onLogout && (
               <button
                 type="button"

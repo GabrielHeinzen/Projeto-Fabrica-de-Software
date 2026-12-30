@@ -1,6 +1,7 @@
 import Informacoes from './Informacoes';
 import './App.css'
-import { useState } from 'react';
+import MeuPerfil from './Components/MeuPerfil/MeuPerfil';
+import { useState, useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { ToastProvider } from './Components/Toast/ToastProvider';
 import MinhasEmpresas from './Components/MinhasEmpresas/MinhasEmpresas';
@@ -43,7 +44,42 @@ function RequireAuth({ authed, children }) {
 function App() {
   const [authUser, setAuthUser] = useState(loadStoredUser);
   const navigate = useNavigate();
-  const isAuthed = Boolean(authUser);
+  const isAuthed = Boolean(authUser?.token);
+  const admin = authUser?.perfil === 'ADMIN';
+  const [perfilAberto, setPerfilAberto] = useState(false);
+  const token = authUser?.token;
+  const location = useLocation();
+
+  // O backend é a fonte do perfil, inclusive para sessões anteriores à atualização.
+  useEffect(() => {
+    if (!token) return;
+    const controller = new AbortController();
+    const atualizar = async () => {
+      try {
+        const base = (import.meta.env.VITE_API_URL || 'http://localhost:3001').replace(/\/$/, '');
+        const res = await fetch(base + '/meu-perfil', {
+          headers: { Authorization: 'Bearer ' + token }, signal: controller.signal, cache: 'no-store',
+        });
+        if (controller.signal.aborted) return;
+        if (res.status === 401) {
+          setAuthUser(null);
+          setPerfilAberto(false);
+          localStorage.removeItem('authUser');
+          return;
+        }
+        if (!res.ok) return;
+        const { contador } = await res.json();
+        if (!controller.signal.aborted) setAuthUser(prev => prev?.token === token
+          ? { ...prev, id: contador.id_contador, perfil: contador.perfil, name: contador.nome, email: contador.email }
+          : prev);
+      } catch (err) {
+        if (err.name !== 'AbortError') console.warn('Não foi possível atualizar a sessão.');
+      }
+    };
+    atualizar();
+    window.addEventListener('focus', atualizar);
+    return () => { controller.abort(); window.removeEventListener('focus', atualizar); };
+  }, [token, location.pathname]);
 
   const routeMap = {
     empresas: '/Minhas-Empresas',
@@ -67,6 +103,7 @@ function App() {
   };
 
   const handleNavigate = (view) => {
+    if (view === 'perfil') { setPerfilAberto(true); return; }
     const target = routeMap[view];
     if (target) {
       navigate(target);
@@ -76,6 +113,12 @@ function App() {
   return (
     <ToastProvider>
       <div className={`app-root ${isAuthed ? 'app-root--authed' : 'app-root--login'}`}>
+        {isAuthed && perfilAberto && <MeuPerfil token={token} fechar={() => setPerfilAberto(false)}
+          atualizar={dados => {
+            const atual = { ...authUser, ...dados };
+            localStorage.setItem('authUser', JSON.stringify(atual));
+            setAuthUser(atual);
+          }} />}
         <Routes>
           <Route path="/sobre" element={<Informacoes pagina="sobre" />} />
           <Route path="/privacidade" element={<Informacoes pagina="privacidade" />} />
@@ -107,6 +150,7 @@ function App() {
               <RequireAuth authed={isAuthed}>
                 <Dashboard
                   userName={authUser?.name}
+                  admin={admin}
                   onLogout={handleLogout}
                   onNavigate={handleNavigate}
                 />
@@ -119,6 +163,7 @@ function App() {
               <RequireAuth authed={isAuthed}>
                 <MinhasEmpresas
                   userName={authUser?.name}
+                  admin={admin}
                   onLogout={handleLogout}
                   onNavigate={handleNavigate}
                 />
@@ -129,11 +174,12 @@ function App() {
             path="/Usuarios"
             element={(
               <RequireAuth authed={isAuthed}>
-                <Usuarios
+                {admin ? <Usuarios
+                  meuId={authUser?.id}
                   userName={authUser?.name}
                   onLogout={handleLogout}
                   onNavigate={handleNavigate}
-                />
+                /> : <Navigate to="/Dashboard" replace />}
               </RequireAuth>
             )}
           />
@@ -143,6 +189,7 @@ function App() {
               <RequireAuth authed={isAuthed}>
                 <Documentos
                   userName={authUser?.name}
+                  admin={admin}
                   onLogout={handleLogout}
                   onNavigate={handleNavigate}
                 />
@@ -155,6 +202,7 @@ function App() {
               <RequireAuth authed={isAuthed}>
                 <AnexoDocumentos
                   userName={authUser?.name}
+                  admin={admin}
                   onLogout={handleLogout}
                   onNavigate={handleNavigate}
                 />
@@ -167,6 +215,7 @@ function App() {
               <RequireAuth authed={isAuthed}>
                 <DocumentosRecebidos
                   userName={authUser?.name}
+                  admin={admin}
                   onLogout={handleLogout}
                   onNavigate={handleNavigate}
                 />

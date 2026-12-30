@@ -18,7 +18,7 @@ router.get("/dashboard/armazenamento", autenticarToken, contadorAtivo, async (re
   }
 });
 
-router.get("/dashboard", autenticarToken, (req, res) => {
+router.get("/dashboard", autenticarToken, contadorAtivo, (req, res) => {
   const { competencia } = req.query;
 
   if (!competencia || !/^\d{4}-\d{2}$/.test(competencia)) {
@@ -80,7 +80,7 @@ router.get("/dashboard", autenticarToken, (req, res) => {
   });
 });
 
-router.get("/dashboard/empresas", autenticarToken, (req, res) => {
+router.get("/dashboard/empresas", autenticarToken, contadorAtivo, (req, res) => {
   const { competencia } = req.query;
 
   if (!competencia || !/^\d{4}-\d{2}$/.test(competencia)) {
@@ -146,7 +146,7 @@ router.get("/dashboard/empresas", autenticarToken, (req, res) => {
   });
 });
 
-router.get("/dashboard/empresa/:id/documentos", autenticarToken, (req, res) => {
+router.get("/dashboard/empresa/:id/documentos", autenticarToken, contadorAtivo, (req, res) => {
   const { id } = req.params;
   const { competencia } = req.query;
 
@@ -276,7 +276,7 @@ router.get("/dashboard/empresa/:id/documentos", autenticarToken, (req, res) => {
 // Lista as empresas vinculadas a uma obrigação
 // e informa quais enviaram ou estão pendentes
 // na competência selecionada.
-router.get("/dashboard/obrigacao/:id/empresas", autenticarToken, (req, res) => {
+router.get("/dashboard/obrigacao/:id/empresas", autenticarToken, contadorAtivo, (req, res) => {
   const { id } = req.params;
   const { competencia } = req.query;
 
@@ -400,7 +400,7 @@ router.get("/dashboard/obrigacao/:id/empresas", autenticarToken, (req, res) => {
   });
 });
 
-router.get("/dashboard/empresas-sem-vinculo", autenticarToken, (req, res) => {
+router.get("/dashboard/empresas-sem-vinculo", autenticarToken, contadorAtivo, (req, res) => {
   const sql = `
       SELECT
         e.id_cliente,
@@ -434,7 +434,7 @@ router.get("/dashboard/empresas-sem-vinculo", autenticarToken, (req, res) => {
   });
 });
 
-router.get("/dashboard/obrigacoes", autenticarToken, (req, res) => {
+router.get("/dashboard/obrigacoes", autenticarToken, contadorAtivo, (req, res) => {
   const { competencia } = req.query;
 
   if (!competencia || !/^\d{4}-\d{2}$/.test(competencia)) {
@@ -500,7 +500,7 @@ router.get("/dashboard/obrigacoes", autenticarToken, (req, res) => {
   });
 });
 
-router.get("/dashboard/competencias", autenticarToken, (req, res) => {
+router.get("/dashboard/competencias", autenticarToken, contadorAtivo, (req, res) => {
   const sql = `
     SELECT DISTINCT
       DATE_FORMAT(mes_referencia, '%Y-%m') AS competencia

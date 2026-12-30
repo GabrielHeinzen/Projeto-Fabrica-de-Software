@@ -39,11 +39,18 @@ function autenticarToken(req, res, next) {
 // acesso mesmo que seu JWT ainda não tenha expirado.
 function contadorAtivo(req, res, next) {
   if (!req.usuario?.id) return res.status(401).json({ mensagem: "Sessão inválida" });
-  db.query("SELECT 1 FROM contador WHERE id_contador = ? LIMIT 1", [req.usuario.id], (err, rows) => {
+  db.query("SELECT perfil FROM contador WHERE id_contador = ? LIMIT 1", [req.usuario.id], (err, rows) => {
     if (err) return res.status(500).json({ mensagem: "Erro ao validar a conta" });
     if (!rows.length) return res.status(401).json({ mensagem: "Conta não encontrada" });
+    req.usuario.perfil = rows[0].perfil;
     next();
   });
 }
 
-module.exports = { autenticarToken, contadorAtivo };
+function administrador(req, res, next) {
+  if (req.usuario?.perfil !== "ADMIN")
+    return res.status(403).json({ sucesso: false, mensagem: "Acesso restrito a administradores." });
+  next();
+}
+
+module.exports = { autenticarToken, contadorAtivo, administrador };

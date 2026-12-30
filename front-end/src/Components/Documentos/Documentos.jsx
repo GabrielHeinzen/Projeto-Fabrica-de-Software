@@ -16,7 +16,7 @@ const formatarData = (dataStr) => {
   return data.toLocaleDateString("pt-BR");
 };
 
-function Documentos({ userName = "Usuario", onLogout, onNavigate }) {
+function Documentos({ admin, userName = "Usuario", onLogout, onNavigate }) {
   const { showToast } = useToast();
   const [documentos, setDocumentos] = useState([]);
 
@@ -262,13 +262,13 @@ function Documentos({ userName = "Usuario", onLogout, onNavigate }) {
           >
             Minhas Empresas
           </button>
-          <button
+          {admin && (<button
             type="button"
             className="empresa-nav-item"
             onClick={() => onNavigate && onNavigate("usuarios")}
           >
             Usuários
-          </button>
+          </button>)}
           <button
             type="button"
             className="empresa-nav-item is-active"
@@ -297,7 +297,8 @@ function Documentos({ userName = "Usuario", onLogout, onNavigate }) {
         <header className="empresa-topbar">
           <div className="empresa-breadcrumb"></div>
           <div className="empresa-user">
-            <span className="empresa-user-name">{userName}</span>
+            <button type="button" className="empresa-user-name meu-perfil-abrir" title="Meu perfil"
+              onClick={() => onNavigate?.('perfil')}>{userName}</button>
             {onLogout && (
               <button
                 type="button"

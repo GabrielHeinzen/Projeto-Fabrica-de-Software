@@ -1,224 +1,66 @@
 const router = require("express").Router();
-const db = require("../config/database");
-const { autenticarToken, contadorAtivo } = require("../middlewares/auth");
+const pool = require("../config/database").promise();
+const { autenticarToken, contadorAtivo, administrador } = require("../middlewares/auth");
+const { alterar, perfis } = require("../services/perfis");
+const { codificar } = require("../services/senhas");
 
-// Efetua o cadastro de novos contadores,
-// verificando previamente se o e-mail já existe.
-router.post("/register", autenticarToken, contadorAtivo, (req, res) => {
-  const { nome, email, senha, telefone } = req.body;
+const campos = "SELECT id_contador, Nome AS nome, email, telefone, perfil FROM contador";
+const resposta = (res, status, mensagem) => res.status(status).json({ sucesso: status < 400, mensagem });
 
-  if (!nome || !email || !senha) {
-    return res.status(400).json({
-      sucesso: false,
-      mensagem: "Preencha os campos obrigatorios",
-    });
-  }
+function dadosValidos(body) {
+  if (!body || typeof body.nome !== "string" || !body.nome.trim() ||
+      typeof body.email !== "string" || !body.email.trim() ||
+      (body.telefone != null && !["string","number"].includes(typeof body.telefone)) ||
+      (body.senha !== undefined && (typeof body.senha !== "string" || !body.senha.trim()))) return null;
+  return { nome: body.nome.trim(), email: body.email.trim().toLowerCase(),
+    telefone: body.telefone || null, perfil: body.perfil, senha: body.senha, senhaAtual: body.senhaAtual };
+}
 
-  const emailNormalizado = email.trim().toLowerCase();
-
-  const checkSql = "SELECT id_contador FROM contador WHERE email = ? LIMIT 1";
-
-  db.query(checkSql, [emailNormalizado], (checkErr, checkResult) => {
-    if (checkErr) {
-      console.error(checkErr);
-      return res.status(500).json({
-        sucesso: false,
-        mensagem: "Erro no servidor",
-      });
-    }
-
-    if (checkResult.length > 0) {
-      return res.status(409).json({
-        sucesso: false,
-        mensagem: "Email ja cadastrado",
-      });
-    }
-
-    const insertSql = `
-      INSERT INTO contador (Nome, email, senha_login, telefone)
-      VALUES (?, ?, ?, ?)
-    `;
-
-    db.query(
-      insertSql,
-      [nome.trim(), emailNormalizado, senha, telefone || null],
-      (err, result) => {
-        if (err) {
-          console.error(err);
-          return res.status(500).json({
-            sucesso: false,
-            mensagem: "Erro ao cadastrar usuario",
-          });
-        }
-
-        res.status(201).json({
-          sucesso: true,
-          mensagem: "Cadastro realizado com sucesso",
-          id_contador: result.insertId,
-        });
-      },
-    );
-  });
+router.post("/register", autenticarToken, contadorAtivo, administrador, async (req, res) => {
+  const dados = dadosValidos(req.body);
+  if (!dados?.senha || !perfis.includes(dados.perfil ?? "FUNCIONARIO"))
+    return resposta(res, 400, "Confira os dados e o perfil.");
+  const [existe] = await pool.query("SELECT id_contador FROM contador WHERE email = ? LIMIT 1", [dados.email]);
+  if (existe.length) return resposta(res, 409, "E-mail já cadastrado.");
+  const [result] = await pool.query(
+    "INSERT INTO contador (Nome, email, senha_login, telefone, perfil) VALUES (?,?,?,?,?)",
+    [dados.nome, dados.email, await codificar(dados.senha), dados.telefone, dados.perfil ?? "FUNCIONARIO"]);
+  res.status(201).json({ sucesso: true, mensagem: "Cadastro realizado com sucesso", id_contador: result.insertId });
 });
 
-// Rotas responsáveis pelo gerenciamento dos contadores,
-// permitindo consultar, editar e remover usuários.
-router.get("/contador", autenticarToken, contadorAtivo, (req, res) => {
-  const sql = `
-    SELECT id_contador, Nome AS nome, email, telefone
-    FROM contador
-    ORDER BY Nome
-  `;
-
-  db.query(sql, (err, result) => {
-    if (err) {
-      console.error(err);
-      return res.status(500).json({
-        sucesso: false,
-        mensagem: "Erro ao buscar contadores",
-      });
-    }
-
-    res.json(result);
-  });
+router.get("/contador", autenticarToken, contadorAtivo, administrador, async (req, res) => {
+  const [rows] = await pool.query(campos + " ORDER BY Nome");
+  res.json(rows);
 });
 
-router.get("/contador/:id", autenticarToken, contadorAtivo, (req, res) => {
-  const { id } = req.params;
+async function consultar(req, res) {
+  const id = req.params.id ?? req.usuario.id;
+  if (!/^[1-9]\d*$/.test(id)) return resposta(res, 400, "Código inválido.");
+  const [[contador]] = await pool.query(campos + " WHERE id_contador = ?", [id]);
+  if (!contador) return resposta(res, 404, "Usuário não encontrado.");
+  res.json({ sucesso: true, contador });
+}
 
-  const sql = `
-    SELECT id_contador, Nome AS nome, email, telefone
-    FROM contador
-    WHERE id_contador = ?
-    LIMIT 1
-  `;
+async function salvar(req, res) {
+  const id = req.params.id ?? req.usuario.id;
+  if (!/^[1-9]\d*$/.test(id)) return resposta(res, 400, "Código inválido.");
+  const excluir = req.method === "DELETE";
+  const dados = excluir ? null : dadosValidos(req.body);
+  if (!excluir && !dados) return resposta(res, 400, "Confira os dados informados.");
+  const [status, mensagem] = await alterar(pool, req.usuario.id, id, dados);
+  return resposta(res, status, mensagem);
+}
 
-  db.query(sql, [id], (err, result) => {
-    if (err) {
-      console.error(err);
-      return res.status(500).json({
-        sucesso: false,
-        mensagem: "Erro ao buscar contador",
-      });
-    }
+router.get("/meu-perfil", autenticarToken, contadorAtivo, consultar);
+router.put("/meu-perfil", autenticarToken, contadorAtivo, salvar);
+router.get("/contador/:id", autenticarToken, contadorAtivo, administrador, consultar);
+router.put("/contador/:id", autenticarToken, contadorAtivo, administrador, salvar);
+router.delete("/contador/:id", autenticarToken, contadorAtivo, administrador, salvar);
 
-    if (result.length === 0) {
-      return res.status(404).json({
-        sucesso: false,
-        mensagem: "Contador nao encontrado",
-      });
-    }
-
-    return res.json({
-      sucesso: true,
-      contador: result[0],
-    });
-  });
-});
-
-router.delete("/contador/:id", autenticarToken, contadorAtivo, (req, res) => {
-  const { id } = req.params;
-
-  const sql = "DELETE FROM contador WHERE id_contador = ?";
-
-  db.query(sql, [id], (err, result) => {
-    if (err) {
-      console.error(err);
-      return res.status(500).json({
-        sucesso: false,
-        mensagem: "Erro ao deletar contador",
-      });
-    }
-
-    if (result.affectedRows === 0) {
-      return res.status(404).json({
-        sucesso: false,
-        mensagem: "Contador nao encontrado",
-      });
-    }
-
-    return res.json({
-      sucesso: true,
-      mensagem: "Contador excluido com sucesso",
-    });
-  });
-});
-
-router.put("/contador/:id", autenticarToken, contadorAtivo, (req, res) => {
-  const { id } = req.params;
-  const { nome, email, telefone, senha } = req.body;
-
-  if (!nome || !email) {
-    return res.status(400).json({
-      sucesso: false,
-      mensagem: "Preencha os campos obrigatorios",
-    });
-  }
-
-  const emailNormalizado = email.trim().toLowerCase();
-  const senhaNormalizada = typeof senha === "string" ? senha.trim() : "";
-
-  const checkSql = `
-    SELECT id_contador
-    FROM contador
-    WHERE email = ? AND id_contador <> ?
-    LIMIT 1
-  `;
-
-  db.query(checkSql, [emailNormalizado, id], (checkErr, checkResult) => {
-    if (checkErr) {
-      console.error(checkErr);
-      return res.status(500).json({
-        sucesso: false,
-        mensagem: "Erro no servidor",
-      });
-    }
-
-    if (checkResult.length > 0) {
-      return res.status(409).json({
-        sucesso: false,
-        mensagem: "Email ja cadastrado",
-      });
-    }
-
-    let updateSql = `
-      UPDATE contador
-      SET Nome = ?,
-          email = ?,
-          telefone = ?
-    `;
-    const params = [nome.trim(), emailNormalizado, telefone || null];
-
-    if (senhaNormalizada) {
-      updateSql += ", senha_login = ?";
-      params.push(senhaNormalizada);
-    }
-
-    updateSql += " WHERE id_contador = ?";
-    params.push(id);
-
-    db.query(updateSql, params, (err, result) => {
-      if (err) {
-        console.error(err);
-        return res.status(500).json({
-          sucesso: false,
-          mensagem: "Erro ao atualizar contador",
-        });
-      }
-
-      if (result.affectedRows === 0) {
-        return res.status(404).json({
-          sucesso: false,
-          mensagem: "Contador nao encontrado",
-        });
-      }
-
-      return res.json({
-        sucesso: true,
-        mensagem: "Contador atualizado com sucesso",
-      });
-    });
-  });
+router.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  if (err.errno === 1062) return resposta(res, 409, "E-mail já cadastrado.");
+  return resposta(res, 500, "Não foi possível concluir a operação.");
 });
 
 module.exports = router;

@@ -1,10 +1,10 @@
 const router = require("express").Router();
 const db = require("../config/database");
-const { autenticarToken } = require("../middlewares/auth");
+const { autenticarToken, contadorAtivo } = require("../middlewares/auth");
 
 // Rotas responsáveis pelo gerenciamento dos documentos
 // obrigatórios cadastrados no sistema.
-router.get("/documentos", autenticarToken, (req, res) => {
+router.get("/documentos", autenticarToken, contadorAtivo, (req, res) => {
   const sql = `
     SELECT
       id_tipo_documento AS id,
@@ -29,7 +29,7 @@ router.get("/documentos", autenticarToken, (req, res) => {
   });
 });
 
-router.post("/documentos", autenticarToken, (req, res) => {
+router.post("/documentos", autenticarToken, contadorAtivo, (req, res) => {
   const { nome, data_limite, periodicidade, permite_sem_anexo } = req.body;
 
   if (!nome || !data_limite || !periodicidade) {
@@ -77,7 +77,7 @@ router.post("/documentos", autenticarToken, (req, res) => {
   );
 });
 
-router.delete("/documentos/:id", autenticarToken, (req, res) => {
+router.delete("/documentos/:id", autenticarToken, contadorAtivo, (req, res) => {
   const { id } = req.params;
 
   const sql = "DELETE FROM tipo_documento WHERE id_tipo_documento = ?";
@@ -114,7 +114,7 @@ router.delete("/documentos/:id", autenticarToken, (req, res) => {
 });
 
 // Atualiza as informações de um documento cadastrado
-router.put("/documentos/:id", autenticarToken, (req, res) => {
+router.put("/documentos/:id", autenticarToken, contadorAtivo, (req, res) => {
   const { id } = req.params;
 
   const { nome, data_limite, periodicidade, permite_sem_anexo } = req.body;
