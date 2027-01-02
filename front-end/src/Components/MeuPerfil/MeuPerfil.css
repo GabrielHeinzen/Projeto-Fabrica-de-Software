@@ -35,3 +35,12 @@
   background: #e1f4ec; color: #116348; border-radius: 20px; font: 600 .8rem system-ui;
 }
 .usuarios-list-header .perfil-etiqueta { margin-left: 8px; }
+
+.meu-perfil .perfil-lembretes {
+  min-width: 0; display: grid; gap: 14px; padding: 14px;
+  background: #f5faf9; border: 1px solid #d2e5e2; border-radius: 12px;
+}
+.perfil-lembretes legend { padding: 0 5px; color: #185b58; font-weight: bold; }
+.meu-perfil .perfil-lembretes label { grid-template-columns: auto 1fr; gap: 10px; cursor: pointer; }
+.meu-perfil .perfil-lembretes input { width: 18px; height: 18px; margin-top: 2px; accent-color: #215d61; }
+.perfil-lembretes small { display: block; line-height: 1.4; font-weight: normal; }

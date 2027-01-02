@@ -2,6 +2,8 @@ const { conferir, codificar } = require("./senhas");
 const perfis = ["ADMIN", "FUNCIONARIO"];
 
 async function validarAlteracao(proprio, dados, atual) {
+  if (dados.lembretes !== undefined && (!proprio || typeof dados.lembretes?.semanal !== "boolean" ||
+      typeof dados.lembretes?.prazo !== "boolean")) return "Preferências de e-mail inválidas.";
   if (proprio && dados.perfil !== undefined) return "Você não pode alterar o próprio nível de acesso.";
   if (dados.perfil !== undefined && !perfis.includes(dados.perfil)) return "Perfil inválido.";
   if (!proprio && dados.senha !== undefined) return "A senha é pessoal. Use Meu perfil.";
@@ -39,13 +41,23 @@ async function alterar(pool, ator, alvo, dados) {
       await conn.rollback();
       return erro;
     }
-    if (!dados) await conn.query("DELETE FROM contador WHERE id_contador = ?", [alvo]);
+    if (!dados) {
+      await conn.query("DELETE FROM preferencias_email WHERE id_contador = ?", [alvo]);
+      await conn.query("DELETE FROM contador WHERE id_contador = ?", [alvo]);
+    }
     else {
       const params = [dados.nome, dados.email, dados.telefone, dados.perfil ?? atual.perfil];
       const senha = dados.senha !== undefined;
       if (senha) params.push(await codificar(dados.senha));
       await conn.query("UPDATE contador SET Nome = ?, email = ?, telefone = ?, perfil = ?" +
         (senha ? ", senha_login = ?" : "") + " WHERE id_contador = ?", [...params, alvo]);
+      if (dados.lembretes) {
+        await conn.query(`INSERT INTO preferencias_email (id_contador,semanal,prazo) VALUES (?,?,?)
+          ON DUPLICATE KEY UPDATE semanal=VALUES(semanal), prazo=VALUES(prazo)`,
+          [alvo, Number(dados.lembretes.semanal), Number(dados.lembretes.prazo)]);
+      } else if (atual.email !== dados.email) {
+        await conn.query("DELETE FROM preferencias_email WHERE id_contador = ?", [alvo]);
+      }
     }
     await conn.commit();
     return [200, dados ? "Usuário atualizado." : "Usuário excluído."];

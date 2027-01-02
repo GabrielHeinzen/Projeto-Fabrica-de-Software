@@ -41,7 +41,8 @@ export default function MeuPerfil({ token, fechar, atualizar }) {
       const res = await fetch(url, {
         method: 'PUT',
         headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nome, email, telefone: campos.get('telefone'), senhaAtual, senha: senha || undefined }),
+        body: JSON.stringify({ nome, email, telefone: campos.get('telefone'), senhaAtual, senha: senha || undefined,
+          lembretes: { semanal: campos.has('semanal'), prazo: campos.has('prazo') } }),
       });
       const dados = await res.json();
       if (!res.ok) return setErro(dados.mensagem || 'Confira os dados.');
@@ -76,6 +77,18 @@ export default function MeuPerfil({ token, fechar, atualizar }) {
         </details>
         <label>Senha atual<input name="senhaAtual" type="password" autoComplete="current-password" /></label>
         <small>Obrigatória para mudar o e-mail ou a senha.</small>
+        <fieldset className="perfil-lembretes" disabled={salvando}>
+          <legend>Lembretes por e-mail</legend>
+          <label>
+            <input type="checkbox" name="semanal" defaultChecked={conta.lembretes?.semanal} />
+            <span>Resumo semanal<small>Segunda-feira, com as pendências do mês.</small></span>
+          </label>
+          <label>
+            <input type="checkbox" name="prazo" defaultChecked={conta.lembretes?.prazo} />
+            <span>Aviso de vencimento<small>Dois dias antes do prazo de envio.</small></span>
+          </label>
+          <small>Envio a partir das 8h (Brasília), só se houver pendências. Desmarque para deixar de receber.</small>
+        </fieldset>
         <footer>
           <button type="button" disabled={salvando} onClick={fechar}>Cancelar</button>
           <button disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar alterações'}</button>

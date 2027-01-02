@@ -21,14 +21,14 @@ async function iniciar() {
     console.log("Banco conectado 🚀");
     conexao.release();
   });
-  iniciarPrazos();
   await prepararTabelas();
   await prepararRecuperacao(db.promise());
 
+  const verificar = await iniciarPrazos();
   app.listen(PORT, () => {
     console.log(`Servidor rodando na porta ${PORT}`);
     cron.schedule("*/30 * * * *", driveSync.run);
-    void driveSync.run();
+    void driveSync.run().then(verificar);
   });
 }
 

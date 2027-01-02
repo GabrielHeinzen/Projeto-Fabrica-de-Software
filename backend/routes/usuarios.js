@@ -13,7 +13,7 @@ function dadosValidos(body) {
       (body.telefone != null && !["string","number"].includes(typeof body.telefone)) ||
       (body.senha !== undefined && (typeof body.senha !== "string" || !body.senha.trim()))) return null;
   return { nome: body.nome.trim(), email: body.email.trim().toLowerCase(),
-    telefone: body.telefone || null, perfil: body.perfil, senha: body.senha, senhaAtual: body.senhaAtual };
+    telefone: body.telefone || null, perfil: body.perfil, senha: body.senha, senhaAtual: body.senhaAtual, lembretes: body.lembretes };
 }
 
 router.post("/register", autenticarToken, contadorAtivo, administrador, async (req, res) => {
@@ -38,6 +38,10 @@ async function consultar(req, res) {
   if (!/^[1-9]\d*$/.test(id)) return resposta(res, 400, "Código inválido.");
   const [[contador]] = await pool.query(campos + " WHERE id_contador = ?", [id]);
   if (!contador) return resposta(res, 404, "Usuário não encontrado.");
+  if (!req.params.id) {
+    const [[prefs]] = await pool.query("SELECT semanal, prazo FROM preferencias_email WHERE id_contador = ?", [id]);
+    contador.lembretes = { semanal: !!prefs?.semanal, prazo: !!prefs?.prazo };
+  }
   res.json({ sucesso: true, contador });
 }
 
