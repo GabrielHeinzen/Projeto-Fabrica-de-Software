@@ -87,7 +87,7 @@ function criarRecuperacao(pool, env = process.env, mailer = criarGmail, agora = 
     const token = randomBytes(32).toString("base64url");
     const destino = await transacao(pool, async conn => {
       const [[conta]] = await conn.query(
-        "SELECT id_contador,email,senha_login FROM contador WHERE email = ? LIMIT 1 FOR UPDATE", [email]);
+        "SELECT id_contador,email,senha_login FROM contador WHERE cadastro_ativo=1 AND email = ? LIMIT 1 FOR UPDATE", [email]);
       if (!conta || conta.email.toLowerCase() !== email) return;
       const [[ultimo]] = await conn.query(
         "SELECT solicitado FROM recuperacao_senha WHERE id_contador = ? FOR UPDATE", [conta.id_contador]);
@@ -138,7 +138,7 @@ function criarRecuperacao(pool, env = process.env, mailer = criarGmail, agora = 
       const nova = await codificar(senha);
       const ok = await transacao(pool, async conn => {
         const [[conta]] = await conn.query(
-          "SELECT id_contador,email,senha_login FROM contador WHERE id_contador = ? FOR UPDATE", [pedido.id_contador]);
+          "SELECT id_contador,email,senha_login FROM contador WHERE cadastro_ativo=1 AND id_contador = ? FOR UPDATE", [pedido.id_contador]);
         if (!conta) return false;
         const [uso] = await conn.query(`UPDATE recuperacao_senha SET resumo=NULL,vinculo=NULL,versao=versao+1
           WHERE id_contador=? AND resumo=? AND vinculo=? AND solicitado > ?`,

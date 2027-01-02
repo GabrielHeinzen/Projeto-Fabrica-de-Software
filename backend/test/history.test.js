@@ -12,12 +12,14 @@ function fixture(t) {
   sql.exec(`
     CREATE TABLE envio_documento(id_envio INTEGER PRIMARY KEY, id_cliente INTEGER,id_tipo_documento INTEGER,mes_referencia,data_envio,status,nome_arquivo,url_arquivo);
     CREATE TABLE historico_documentos(id_envio,operacao UNIQUE,evento,id_contador,autor,instante DEFAULT CURRENT_TIMESTAMP);
-    CREATE TABLE contador(id_contador,Nome);
+    CREATE TABLE contador(id_contador INTEGER,Nome,cadastro_ativo INTEGER);
+    CREATE TABLE empresa_cliente(id_cliente INTEGER,cadastro_ativo INTEGER);
+    INSERT INTO empresa_cliente VALUES (1,1),(2,1);
     CREATE TABLE envio_drive_operacao(operacao PRIMARY KEY,drive_id,id_cliente,id_tipo_documento,competencia,dia,nome_original,resumo,id_envio);
     CREATE TABLE reenvio_drive(operacao,id_envio,id_contador,confirmado_em);
     CREATE TABLE anexo_drive_auditoria(id_envio,id_contador,confirmado_em);
     CREATE TABLE anexo_drive_estado(id_envio PRIMARY KEY,referencia,lixeira);
-    INSERT INTO contador VALUES(8,'Maria');
+    INSERT INTO contador VALUES(8,'Maria',1);
     INSERT INTO envio_documento VALUES
       (1,1,2,'2026-12-01','2026-12-01','ENVIADO','a.pdf','drive:a'),
       (2,1,2,'2026-12-01','2026-12-03','ENVIADO','b.pdf','drive:b'),
@@ -115,4 +117,14 @@ test("a consulta recusa identificadores inválidos antes de acessar o banco",asy
   const res={status(n){code=n;return this;},json(){}};
   await history.handler({})({params:{envio:"-1"}},res);
   assert.equal(code,400);
+});
+
+test("empresa inativa continua no histórico e não aceita novos registros",async t=>{
+  const {db,sql,list}=fixture(t);
+  sql.exec("UPDATE empresa_cliente SET cadastro_ativo=0");
+  const service=createRecovery(db,{reserveId:async()=>"z"},null,history);
+  const dados={user:8,month:"2026-12",day:"2026-12-12",type:"2",company:"1"};
+  await assert.rejects(service.send(dados),{invalid:true});
+  await assert.rejects(service.send({...dados,file:{originalname:"z.pdf",buffer:Buffer.from("abc")}}),{invalid:true});
+  assert.equal(list().length,3);
 });

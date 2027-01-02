@@ -31,7 +31,7 @@ router.post("/empresa/:id/documentos", autenticarToken, contadorAtivo, validarUp
       FROM tipo_documento td
       JOIN cliente_tipo_documento c ON c.id_tipo_documento = td.id_tipo_documento
       JOIN empresa_cliente ec ON ec.id_cliente = c.id_cliente
-      WHERE td.id_tipo_documento = ? AND c.id_cliente = ? AND c.ativo = 1
+      WHERE td.id_tipo_documento = ? AND c.id_cliente = ? AND c.ativo = 1 AND ec.cadastro_ativo=1
     `;
 
   db.query(
@@ -50,7 +50,7 @@ router.post("/empresa/:id/documentos", autenticarToken, contadorAtivo, validarUp
       if (resultadoDocumento.length === 0) {
         return res.status(404).json({
           sucesso: false,
-          mensagem: "Tipo de documento não encontrado",
+          mensagem: "Empresa inativa ou documento não vinculado",
         });
       }
 
@@ -112,6 +112,7 @@ router.get("/empresa/:id/documentos/status", autenticarToken, contadorAtivo, (re
       ed.data_envio,
       ed.mes_referencia
     FROM envio_documento ed
+      JOIN empresa_cliente ec ON ec.id_cliente=ed.id_cliente AND ec.cadastro_ativo=1
     ${sync.joinState("ed")}
     WHERE COALESCE(ad.lixeira, 0) = 0 AND ed.id_cliente = ?
       AND mes_referencia = CONCAT(?, '-01')

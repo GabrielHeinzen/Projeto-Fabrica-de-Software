@@ -22,13 +22,14 @@ async function alterar(pool, ator, alvo, dados) {
   try {
     await conn.beginTransaction();
     const [rows] = await conn.query(
-      "SELECT id_contador, email, perfil, senha_login FROM contador WHERE id_contador IN (?, ?) ORDER BY id_contador FOR UPDATE",
+      "SELECT id_contador, email, perfil, senha_login, cadastro_ativo FROM contador WHERE id_contador IN (?, ?) ORDER BY id_contador FOR UPDATE",
       [ator, alvo]);
     const origem = rows.find(r => String(r.id_contador) === String(ator));
     const atual = rows.find(r => String(r.id_contador) === String(alvo));
     let erro;
-    if (!origem || (!proprio && origem.perfil !== "ADMIN")) erro = [403, "Operação não permitida."];
+    if (!origem || origem.cadastro_ativo === 0 || (!proprio && origem.perfil !== "ADMIN")) erro = [403, "Operação não permitida."];
     else if (!atual) erro = [404, "Usuário não encontrado."];
+    else if (dados && atual.cadastro_ativo === 0) erro = [409, "Reative a conta antes de editar."];
     else if (dados) {
       const mensagem = await validarAlteracao(proprio, dados, atual);
       if (mensagem) erro = [403, mensagem];
@@ -42,6 +43,15 @@ async function alterar(pool, ator, alvo, dados) {
       return erro;
     }
     if (!dados) {
+      const [[uso]] = await conn.query(`SELECT 1 FROM historico_documentos WHERE id_contador=?
+        UNION ALL SELECT 1 FROM reenvio_drive WHERE id_contador=?
+        UNION ALL SELECT 1 FROM anexo_drive_auditoria WHERE id_contador=?
+        UNION ALL SELECT 1 FROM lembrete_email WHERE id_contador=? LIMIT 1`,[alvo,alvo,alvo,alvo]);
+      if (uso) {
+        await conn.rollback();
+        return [409,"Este usuário possui histórico. Use a inativação para preservá-lo."];
+      }
+      await conn.query("DELETE FROM recuperacao_senha WHERE id_contador = ?", [alvo]);
       await conn.query("DELETE FROM preferencias_email WHERE id_contador = ?", [alvo]);
       await conn.query("DELETE FROM contador WHERE id_contador = ?", [alvo]);
     }

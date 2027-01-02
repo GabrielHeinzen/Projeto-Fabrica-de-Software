@@ -20,6 +20,7 @@ function cenario(t) {
   db.exec("CREATE TABLE contador(id_contador INTEGER PRIMARY KEY,email TEXT,senha_login TEXT);" +
     "CREATE TABLE recuperacao_senha(id_contador INTEGER PRIMARY KEY,resumo TEXT UNIQUE,vinculo TEXT,solicitado INTEGER,versao INTEGER DEFAULT 0)");
   db.prepare("INSERT INTO contador VALUES (1,?,?)").run(email,"antiga");
+  db.exec("ALTER TABLE contador ADD COLUMN cadastro_ativo INTEGER DEFAULT 1");
   const pool = {
     getConnection() { return this; },
     beginTransaction() { db.exec("BEGIN"); },
@@ -124,4 +125,14 @@ test("Gmail monta mensagem com texto e HTML sem acessar a rede", async t => {
   assert.match(mime,/multipart\/alternative/);
   assert.match(mime,/text\/plain/);
   assert.match(mime,/text\/html/);
+});
+
+test("conta inativa não recebe link e não usa link existente", async t => {
+  const c = cenario(t);
+  await c.pedir();
+  c.db.exec("UPDATE contador SET cadastro_ativo=0");
+  c.avancar(61000);
+  assert.equal((await c.pedir())[0],202);
+  assert.equal(c.mensagens.length,1);
+  assert.equal((await c.trocar(c.token())).code,400);
 });

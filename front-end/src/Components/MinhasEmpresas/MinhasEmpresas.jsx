@@ -1,3 +1,4 @@
+import { Atividade, FiltroAtividade } from '../Atividade';
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { cabecalhoSessao } from "../MeuPerfil/sessao";
 import logoIcon from "../../assets/IconeContabilidade.jpeg";
@@ -45,6 +46,9 @@ function MinhasEmpresas({ admin, userName = "Usuario", onLogout, onNavigate }) {
   const [deletingId, setDeletingId] = useState(null);
   const [empresaParaExcluir, setEmpresaParaExcluir] = useState(null);
   const { showToast } = useToast();
+  const [situacao, setSituacao] = useState('ativos');
+  const visiveis = empresas.filter(item => situacao === 'todos' ||
+    (Number(item.cadastro_ativo ?? 1) === 1) === (situacao === 'ativos'));
   const [showCadastroModal, setShowCadastroModal] = useState(false);
   const [cadastroForm, setCadastroForm] = useState(initialCadastroForm);
   const [isCreating, setIsCreating] = useState(false);
@@ -62,7 +66,7 @@ function MinhasEmpresas({ admin, userName = "Usuario", onLogout, onNavigate }) {
       setErro("");
 
       try {
-        const resposta = await fetch(`${apiBaseUrl}/empresa`, { headers: cabecalhoSessao() });
+        const resposta = await fetch(`${apiBaseUrl}/empresa?situacao=todas`, { headers: cabecalhoSessao() });
 
         if (!resposta.ok) {
           throw new Error("Falha ao carregar as empresas");
@@ -565,7 +569,8 @@ function MinhasEmpresas({ admin, userName = "Usuario", onLogout, onNavigate }) {
             <div className="empresa-card-header">
               <h2>Empresas cadastradas</h2>
               <div className="empresa-card-actions">
-                <span className="empresa-badge">{resumo.total} empresas</span>
+                <FiltroAtividade empresa valor={situacao} mudar={setSituacao} bloqueado={Boolean(editingId)} />
+                <span className="empresa-badge">{visiveis.length} empresas</span>
                 <button
                   type="button"
                   className="empresa-primary"
@@ -588,14 +593,15 @@ function MinhasEmpresas({ admin, userName = "Usuario", onLogout, onNavigate }) {
               <div className="empresa-empty">Carregando empresas...</div>
             ) : erro ? (
               <div className="empresa-empty empresa-empty--error">{erro}</div>
-            ) : empresas.length === 0 ? (
+            ) : visiveis.length === 0 ? (
               <div className="empresa-empty">
-                Nenhuma empresa cadastrada ainda.
+                Nenhuma empresa nesta situação.
               </div>
             ) : (
               <ul className="empresa-list">
-                {empresas.map((empresa) => {
+                {visiveis.map((empresa) => {
                   const empresaId = getEmpresaId(empresa);
+                  const ativo = Number(empresa.cadastro_ativo ?? 1) === 1;
                   const isEditing = editingId === empresaId;
                   const isSaving = savingId === empresaId;
                   const isDeleting = deletingId === empresaId;
@@ -621,6 +627,9 @@ function MinhasEmpresas({ admin, userName = "Usuario", onLogout, onNavigate }) {
                           </span>
                         </div>
                         <div className="empresa-list-actions">
+                          <Atividade empresa id={empresaId} nome={empresa.razao_social} ativo={ativo}
+                            permitido={admin} bloqueado={Boolean(editingId || deletingId)}
+                            atualizar={() => carregarEmpresas()} />
                           <span className="empresa-pill empresa-pill--primary">
                             {formatRegime(empresa.regime_tributario)}
                           </span>
@@ -628,7 +637,7 @@ function MinhasEmpresas({ admin, userName = "Usuario", onLogout, onNavigate }) {
                             type="button"
                             className="empresa-secondary empresa-action-button"
                             onClick={() => handleEditStart(empresa)}
-                            disabled={editDisabled || isEditing || isDeleting}
+                            disabled={!ativo || editDisabled || isEditing || isDeleting}
                           >
                             {isEditing ? "Editando" : "Editar"}
                           </button>

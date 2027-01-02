@@ -21,6 +21,7 @@ async function iniciar() {
     console.log("Banco conectado 🚀");
     conexao.release();
   });
+  await require("./services/atividade").prepararAtividade(db.promise());
   await prepararTabelas();
   await prepararRecuperacao(db.promise());
 
@@ -33,6 +34,6 @@ async function iniciar() {
 }
 
 iniciar().catch(err => {
-  console.error("Falha ao preparar tabelas do backend. Verifique o banco e a permissão CREATE.", err.code);
+  console.error("Falha ao preparar tabelas do backend. Verifique o banco e a permissão CREATE/ALTER.", err.code);
   process.exit(1);
 });

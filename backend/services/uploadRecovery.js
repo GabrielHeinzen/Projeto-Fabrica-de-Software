@@ -79,11 +79,20 @@ function createRecovery(pool, drive, replacement, history) {
     }
   }
 
+  // Serializa o início de um envio com a inativação e a exclusão.
+  // Os recibos já reservados continuam recuperáveis pelo sincronizador.
+  async function validarCadastro(conn,user,company) {
+    const [[conta]] = await conn.query("SELECT id_contador FROM contador WHERE id_contador=? AND cadastro_ativo=1 FOR UPDATE",[user]);
+    const [[empresa]] = await conn.query("SELECT id_cliente FROM empresa_cliente WHERE id_cliente=? AND cadastro_ativo=1 FOR UPDATE",[company]);
+    if (!conta || !empresa) throw Object.assign(new Error("Conta ou empresa inativa. Atualize a tela."),{invalid:true});
+  }
+
   async function send({ file, company, type, month, day, names, key = randomUUID(), previous, user, notify }) {
     if (!file && previous !== undefined)
       throw Object.assign(new Error("Selecione um novo anexo."), { invalid: true });
     if (!file) {
       const register = async conn => {
+        if (history) await validarCadastro(conn,user,company);
         const [result] = await conn.query(insert, [month + "-01", day, company, type, null, null]);
         await history?.author(conn, user, null, result.insertId);
         return result.insertId;
@@ -104,6 +113,7 @@ function createRecovery(pool, drive, replacement, history) {
       const conn = transactional ? await pool.getConnection() : pool;
       try {
         if (transactional) await conn.beginTransaction();
+        if (history) await validarCadastro(conn,user,company);
         await conn.query(`INSERT INTO envio_drive_operacao
           (operacao,drive_id,id_cliente,id_tipo_documento,competencia,dia,nome_original,resumo)
           VALUES (?,?,?,?,?,?,?,?)`, [key,id,company,type,month,day,file.originalname,digest]);

@@ -107,7 +107,7 @@ router.post("/empresa", autenticarToken, contadorAtivo, (req, res) => {
 });
 
 router.get("/empresa", autenticarToken, contadorAtivo, (req, res) => {
-  const sql = "SELECT * FROM empresa_cliente";
+  const sql = "SELECT * FROM empresa_cliente" + (req.query.situacao === "todas" ? "" : " WHERE cadastro_ativo=1");
 
   db.query(sql, (err, result) => {
     if (err) {
@@ -122,34 +122,18 @@ router.get("/empresa", autenticarToken, contadorAtivo, (req, res) => {
   });
 });
 
-router.delete("/empresa/:id", autenticarToken, contadorAtivo, administrador, (req, res) => {
-  const { id } = req.params;
+const { statusHandler, excluirEmpresa } = require("../services/atividade");
+router.put("/empresa/:id/atividade", autenticarToken, contadorAtivo, administrador, statusHandler(db.promise(),"empresa"));
 
-  const sql = "DELETE FROM empresa_cliente WHERE id_cliente = ?";
-
-  db.query(sql, [id], (err, result) => {
-    if (err) {
-      console.error(err);
-      return res.status(500).json({
-        sucesso: false,
-        mensagem: "Erro ao deletar empresa",
-      });
-    }
-
-    if (result.affectedRows === 0) {
-      return res.status(404).json({
-        sucesso: false,
-        mensagem: "Empresa não encontrada",
-      });
-    }
-
-    res.json({
-      sucesso: true,
-      mensagem: "Empresa deletada com sucesso",
-    });
-  });
+router.delete("/empresa/:id", autenticarToken, contadorAtivo, administrador, async (req,res) => {
+  try {
+    const [status,mensagem] = await excluirEmpresa(db.promise(),req.params.id);
+    res.status(status).json({ sucesso:status===200, mensagem });
+  } catch (err) {
+    if (err.errno === 1451) return res.status(409).json({mensagem:"Há registros vinculados. Use a inativação."});
+    res.status(500).json({mensagem:"Não foi possível excluir a empresa."});
+  }
 });
-
 
 router.put("/empresa/:id", autenticarToken, contadorAtivo, (req, res) => {
   const { id } = req.params;
@@ -225,7 +209,7 @@ router.put("/empresa/:id", autenticarToken, contadorAtivo, (req, res) => {
           possui_funcionarios = ?,
           possui_notas_venda = ?,
           presta_servicos = ?
-        WHERE id_cliente = ?
+        WHERE id_cliente = ? AND cadastro_ativo=1
       `;
 
       connection.query(
@@ -326,6 +310,7 @@ router.get("/empresa/:id/documentos-vinculados", autenticarToken, contadorAtivo,
       td.nome,
       td.periodicidade
     FROM cliente_tipo_documento AS ctd
+    JOIN empresa_cliente ec ON ec.id_cliente=ctd.id_cliente AND ec.cadastro_ativo=1
     INNER JOIN tipo_documento AS td
       ON td.id_tipo_documento = ctd.id_tipo_documento
     WHERE ctd.id_cliente = ?
