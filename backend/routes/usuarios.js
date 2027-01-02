@@ -4,7 +4,7 @@ const { autenticarToken, contadorAtivo, administrador } = require("../middleware
 const { alterar, perfis } = require("../services/perfis");
 const { codificar } = require("../services/senhas");
 
-const campos = "SELECT id_contador, Nome AS nome, email, telefone, perfil FROM contador";
+const campos = "SELECT id_contador, Nome AS nome, email, telefone, perfil, cadastro_ativo FROM contador";
 const resposta = (res, status, mensagem) => res.status(status).json({ sucesso: status < 400, mensagem });
 
 function dadosValidos(body) {
@@ -59,10 +59,13 @@ router.get("/meu-perfil", autenticarToken, contadorAtivo, consultar);
 router.put("/meu-perfil", autenticarToken, contadorAtivo, salvar);
 router.get("/contador/:id", autenticarToken, contadorAtivo, administrador, consultar);
 router.put("/contador/:id", autenticarToken, contadorAtivo, administrador, salvar);
+router.put("/contador/:id/atividade", autenticarToken, contadorAtivo, administrador,
+  require("../services/atividade").statusHandler(pool,"contador"));
 router.delete("/contador/:id", autenticarToken, contadorAtivo, administrador, salvar);
 
 router.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
+  if (err.errno === 1451) return resposta(res,409,"Há registros vinculados. Use a inativação.");
   if (err.errno === 1062) return resposta(res, 409, "E-mail já cadastrado.");
   return resposta(res, 500, "Não foi possível concluir a operação.");
 });

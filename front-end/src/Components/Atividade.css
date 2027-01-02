@@ -1,0 +1,20 @@
+.atividade-filtro { display: inline-flex; align-items: center; gap: 8px; color: #244454; }
+.atividade-filtro select {
+  font: inherit; color: #164f4d; background: white; border: 1px solid #c4d8d6;
+  border-radius: 10px; padding: 8px 12px; cursor: pointer;
+}
+.atividade-tag {
+  background: #e1f4ec; color: #13624b; border-radius: 20px;
+  padding: 5px 10px; font: 600 .82rem system-ui;
+}
+.atividade-tag.inativo { color: #485867; background: #edf0f2; }
+.empresa-list-actions .atividade-modal {
+  margin: auto; width: min(430px,92vw); padding: 26px; text-align: left;
+  background: white; border: 1px solid #dae5e7; border-radius: 18px;
+  color: #153249; box-shadow: 0 20px 60px #102a4326; white-space: normal; overflow-wrap: anywhere;
+}
+.atividade-modal::backdrop { background: #102a4377; }
+.atividade-modal h2 { margin: 0 0 16px; }
+.atividade-modal p { line-height: 1.5; margin: 12px 0 20px; color: #536572; }
+.atividade-modal [role="alert"] { color: #96281b; }
+.atividade-modal > div { display: flex; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }

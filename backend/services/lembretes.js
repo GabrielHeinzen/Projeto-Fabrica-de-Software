@@ -55,7 +55,7 @@ async function obrigacoes(pool, mes) {
     JOIN empresa_cliente c ON c.id_cliente=v.id_cliente
     JOIN tipo_documento t ON t.id_tipo_documento=v.id_tipo_documento
     LEFT JOIN ${sent} e ON e.id_cliente=v.id_cliente AND e.id_tipo_documento=v.id_tipo_documento
-    WHERE v.ativo=1 ORDER BY c.razao_social,t.nome`, [mes+"-01"]);
+    WHERE c.cadastro_ativo=1 AND v.ativo=1 ORDER BY c.razao_social,t.nome`, [mes+"-01"]);
   return rows.map(r => ({ ...r, data: vencimento(r.inicio,r.periodicidade,mes) })).filter(r => r.data);
 }
 
@@ -100,7 +100,7 @@ async function executar(pool, instante = new Date(), env = process.env, criar = 
   const [contas] = await pool.query(`SELECT c.id_contador,c.email,p.semanal,p.prazo
     FROM preferencias_email p JOIN contador c ON c.id_contador=p.id_contador
     LEFT JOIN lembrete_email l ON l.id_contador=c.id_contador AND l.dia=?
-    WHERE l.id_contador IS NULL AND (p.prazo=1 OR (p.semanal=1 AND ?=1))`, [dia.hoje,Number(dia.segunda)]);
+    WHERE c.cadastro_ativo=1 AND l.id_contador IS NULL AND (p.prazo=1 OR (p.semanal=1 AND ?=1))`, [dia.hoje,Number(dia.segunda)]);
   if (!contas.length) return;
   const url = new URL(env.DOCORYS_URL);
   if (url.protocol !== "https:" || url.username || url.password) throw Error("DOCORYS_URL inválida");
@@ -121,7 +121,7 @@ async function executar(pool, instante = new Date(), env = process.env, criar = 
     try {
       const [r] = await pool.query(`INSERT INTO lembrete_email (id_contador,dia,estado)
         SELECT c.id_contador,?,'RESERVADO' FROM contador c JOIN preferencias_email p ON c.id_contador=p.id_contador
-        WHERE c.id_contador=? AND c.email=? AND p.semanal=? AND p.prazo=?`,
+        WHERE c.cadastro_ativo=1 AND c.id_contador=? AND c.email=? AND p.semanal=? AND p.prazo=?`,
         [dia.hoje,c.id_contador,c.email,c.semanal,c.prazo]);
       if (r.affectedRows !== 1) continue;
     } catch (err) {

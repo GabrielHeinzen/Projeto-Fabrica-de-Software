@@ -24,6 +24,7 @@ function base(t) {
     INSERT INTO cliente_tipo_documento VALUES (1,1,1),(1,2,1),(1,3,1),(1,4,0);
     INSERT INTO envio_documento VALUES (1,1,3,'2027-01-01','ENVIADO',NULL);
   `);
+  db.exec("ALTER TABLE contador ADD COLUMN cadastro_ativo INTEGER DEFAULT 1; ALTER TABLE empresa_cliente ADD COLUMN cadastro_ativo INTEGER DEFAULT 1");
   const pool = {
     getConnection() { return this; }, release() {},
     beginTransaction() { db.exec("BEGIN"); }, commit() { db.exec("COMMIT"); }, async rollback() { db.exec("ROLLBACK"); },
@@ -114,4 +115,14 @@ test("sem pendências não envia e falha ambígua não dispara repetição",asyn
   await rodar();
   assert.equal(enviados.length,0);
   assert.equal(db.prepare("SELECT estado FROM lembrete_email").get().estado,"INCERTO");
+});
+
+test("lembretes ignoram contas e empresas inativas sem apagar preferências",async t=>{
+  const {db,rodar,enviados}=base(t);
+  db.exec("INSERT INTO preferencias_email VALUES(1,1,1),(2,1,1); UPDATE contador SET cadastro_ativo=0 WHERE id_contador=1; UPDATE empresa_cliente SET cadastro_ativo=0");
+  await rodar();
+  assert.equal(enviados.length,0);
+  db.exec("UPDATE empresa_cliente SET cadastro_ativo=1");
+  await rodar();
+  assert.deepEqual(enviados.map(m=>m.para),["b@example.org"]);
 });

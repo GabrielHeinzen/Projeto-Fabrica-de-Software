@@ -16,7 +16,7 @@ router.post("/login", async (req, res) => {
 
   const [[conta]] = await db.promise().query(
     `SELECT c.id_contador, c.Nome, c.email, c.perfil, c.senha_login, COALESCE(r.versao,0) AS versao
-     FROM contador c LEFT JOIN recuperacao_senha r ON r.id_contador=c.id_contador WHERE c.email = ? LIMIT 1`,
+     FROM contador c LEFT JOIN recuperacao_senha r ON r.id_contador=c.id_contador WHERE c.cadastro_ativo=1 AND c.email = ? LIMIT 1`,
     [email.trim().toLowerCase()]);
   if (!conta || !await conferir(senha, conta.senha_login))
     return res.status(401).json({ sucesso: false, mensagem: "E-mail ou senha inválidos" });

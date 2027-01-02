@@ -1,3 +1,4 @@
+import { Atividade, FiltroAtividade } from '../Atividade';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import logoIcon from '../../assets/IconeContabilidade.jpeg';
 import '../CadastroEmpresa/CadastroEmpresa.css';
@@ -66,6 +67,9 @@ function Usuarios({ meuId, userName = 'Usuario', onLogout, onNavigate }) {
   const [usuarioParaExcluir, setUsuarioParaExcluir] = useState(null);
   const [showCadastroModal, setShowCadastroModal] = useState(false);
   const { showToast } = useToast();
+  const [situacao, setSituacao] = useState('ativos');
+  const visiveis = usuarios.filter(item => situacao === 'todos' ||
+    (Number(item.cadastro_ativo ?? 1) === 1) === (situacao === 'ativos'));
 
   const carregarUsuarios = useCallback(async () => {
     const apiBaseUrl = getApiBaseUrl();
@@ -450,7 +454,8 @@ function Usuarios({ meuId, userName = 'Usuario', onLogout, onNavigate }) {
                 </span>
               </div>
               <div className="empresa-card-actions">
-                <span className="empresa-badge">{resumo.total} usuarios</span>
+                <FiltroAtividade valor={situacao} mudar={setSituacao} bloqueado={Boolean(editingId)} />
+                <span className="empresa-badge">{visiveis.length} usuários</span>
                 <button
                   type="button"
                   className="empresa-secondary"
@@ -473,13 +478,14 @@ function Usuarios({ meuId, userName = 'Usuario', onLogout, onNavigate }) {
               <div className="empresa-empty">Carregando usuarios...</div>
             ) : erro ? (
               <div className="empresa-empty empresa-empty--error">{erro}</div>
-            ) : usuarios.length === 0 ? (
-              <div className="empresa-empty">Nenhum usuario cadastrado ainda.</div>
+            ) : visiveis.length === 0 ? (
+              <div className="empresa-empty">Nenhum usuário nesta situação.</div>
             ) : (
               <ul className="empresa-list">
-                {usuarios.map((usuario) => {
+                {visiveis.map((usuario) => {
                   const usuarioId = getUsuarioId(usuario);
                   const proprio = usuarioId === String(meuId);
+                  const ativo = Number(usuario.cadastro_ativo ?? 1) === 1;
                   const isEditing = editingId === usuarioId;
                   const isSaving = savingId === usuarioId;
                   const isDeleting = deletingId === usuarioId;
@@ -500,11 +506,14 @@ function Usuarios({ meuId, userName = 'Usuario', onLogout, onNavigate }) {
                           </div>
                         </div>
                         <div className="empresa-list-actions">
+                          <Atividade id={usuarioId} nome={usuario.nome} ativo={ativo}
+                            permitido={!proprio} bloqueado={Boolean(editingId || deletingId)}
+                            atualizar={() => carregarUsuarios()} />
                           <button
                             type="button"
                             className="empresa-secondary empresa-action-button"
                             onClick={() => proprio ? onNavigate('perfil') : handleEditStart(usuario)}
-                            disabled={editDisabled || isEditing || isDeleting}
+                            disabled={!ativo || editDisabled || isEditing || isDeleting}
                           >
                             {proprio ? 'Meu perfil' : isEditing ? 'Editando' : 'Editar'}
                           </button>

@@ -112,8 +112,10 @@ test("a montagem da API mantém as rotas e os middlewares sem iniciar jobs", t =
     "POST /senha/redefinir",
     "POST /senha/solicitar",
     "PUT /contador/:id autenticarToken contadorAtivo administrador",
+    "PUT /contador/:id/atividade autenticarToken contadorAtivo administrador",
     "PUT /documentos/:id autenticarToken contadorAtivo",
     "PUT /empresa/:id autenticarToken contadorAtivo",
+    "PUT /empresa/:id/atividade autenticarToken contadorAtivo administrador",
     "PUT /meu-perfil autenticarToken contadorAtivo",
   ]);
 });
@@ -141,4 +143,68 @@ test("a recuperação encerra sessões anteriores e aceita a nova versão", t =>
   assert.equal(acesso({ id: 1 }), 401);
   assert.equal(acesso({ id: 1, versao: 0 }), 401);
   assert.equal(acesso({ id: 1, versao: 1 }), 200);
+});
+
+test("dashboard e anexos omitem inativas, documentos recebidos preservam os arquivos",t=>{
+  const {DatabaseSync}=require("node:sqlite");
+  const db=new DatabaseSync(":memory:");
+  t.after(()=>db.close());
+  db.function("DATE_FORMAT",(valor,formato)=>valor);
+  db.exec(`
+    CREATE TABLE empresa_cliente(id_cliente INTEGER,razao_social TEXT,cadastro_ativo INTEGER);
+    CREATE TABLE tipo_documento(id_tipo_documento INTEGER,nome TEXT);
+    CREATE TABLE cliente_tipo_documento(id_cliente_tipo_documento INTEGER,id_cliente INTEGER,id_tipo_documento INTEGER,ativo INTEGER);
+    CREATE TABLE envio_documento(id_envio INTEGER,id_cliente INTEGER,id_tipo_documento INTEGER,mes_referencia TEXT,status TEXT,url_arquivo TEXT,nome_arquivo TEXT,data_envio TEXT);
+    CREATE TABLE anexo_drive_estado(id_envio INTEGER,referencia TEXT,lixeira INTEGER,indisponivel INTEGER);
+    INSERT INTO empresa_cliente VALUES (1,'Ativa',1),(2,'Inativa',0),(3,'Sem vínculo',0);
+    INSERT INTO tipo_documento VALUES(1,'DIME');
+    INSERT INTO cliente_tipo_documento VALUES(1,1,1,1),(2,2,1,1);
+    INSERT INTO envio_documento VALUES(1,2,1,'2027-01-01','ENVIADO','drive:1','a.pdf','2027-01-02');
+  `);
+  const api=carregar(t,"../app");
+  api.pool.query=(sql,args,cb)=>{
+    if (!cb) {cb=args;args=[];}
+    cb(null,db.prepare(sql).all(...args));
+  };
+  function get(path,id=1,situacao) {
+    const res={status(code){this.code=code;return this;},json(body){this.body=body;}};
+    api.rotas.get("GET "+path).at(-1)({params:{id:String(id)},query:{competencia:"2027-01",situacao}},res);
+    return res;
+  }
+  assert.equal(get("/empresa").body.length,1);
+  assert.equal(get("/empresa",1,"todas").body.length,3);
+  assert.equal(get("/dashboard").body.total_obrigacoes,1);
+  assert.equal(get("/dashboard/empresas").body.length,1);
+  assert.equal(get("/dashboard/obrigacoes").body[0].enviados,0);
+  assert.equal(get("/dashboard/empresa/:id/documentos",2).code,404);
+  assert.equal(get("/dashboard/empresa/:id/documentos").body.resumo.total,1);
+  assert.equal(get("/dashboard/obrigacao/:id/empresas").body.resumo.total,1);
+  assert.equal(get("/dashboard/empresas-sem-vinculo").body.quantidade,0);
+  assert.equal(get("/dashboard/competencias").body.length,0);
+  assert.equal(get("/documentos-recebidos").body[0].razao_social,"Inativa");
+  db.exec("UPDATE empresa_cliente SET cadastro_ativo=1 WHERE id_cliente=2");
+  assert.equal(get("/dashboard").body.total_enviados,1);
+});
+
+test("conta inativa perde acesso pelo login e pela sessão já emitida",async t=>{
+  const {DatabaseSync}=require("node:sqlite");
+  const db=new DatabaseSync(":memory:");
+  t.after(()=>db.close());
+  db.exec(`
+    CREATE TABLE contador(id_contador INTEGER,Nome TEXT,email TEXT,perfil TEXT,senha_login TEXT,cadastro_ativo INTEGER);
+    CREATE TABLE recuperacao_senha(id_contador INTEGER,versao INTEGER);
+    INSERT INTO contador VALUES(1,'Ana','ana@example.org','ADMIN','teste',0);
+  `);
+  const api=carregar(t,"../app");
+  api.pool.query=(sql,args,cb)=>{
+    const rows=db.prepare(sql).all(...args);
+    if (cb) return cb(null,rows);
+    return [rows];
+  };
+  const res={status(code){this.code=code;return this;},json(){}};
+  await api.rotas.get("POST /login").at(-1)({body:{email:"ana@example.org",senha:"teste"}},res);
+  assert.equal(res.code,401);
+  res.code=null;
+  api.rotas.get("GET /meu-perfil")[1]({usuario:{id:1}},res,()=>assert.fail());
+  assert.equal(res.code,401);
 });

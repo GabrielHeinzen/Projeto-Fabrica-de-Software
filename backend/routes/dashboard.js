@@ -51,6 +51,7 @@ router.get("/dashboard", autenticarToken, contadorAtivo, (req, res) => {
       ) AS total_pendentes
 
     FROM cliente_tipo_documento ctd
+    JOIN empresa_cliente ativa ON ativa.id_cliente=ctd.id_cliente AND ativa.cadastro_ativo=1
 
     LEFT JOIN ${sync.sent} ed
       ON ed.id_cliente = ctd.id_cliente
@@ -116,7 +117,7 @@ router.get("/dashboard/empresas", autenticarToken, contadorAtivo, (req, res) => 
     FROM empresa_cliente e
 
     INNER JOIN cliente_tipo_documento ctd
-      ON ctd.id_cliente = e.id_cliente
+      ON ctd.id_cliente = e.id_cliente AND e.cadastro_ativo=1
       AND ctd.ativo = 1
 
     LEFT JOIN ${sync.sent} ed
@@ -171,7 +172,7 @@ router.get("/dashboard/empresa/:id/documentos", autenticarToken, contadorAtivo, 
         id_cliente,
         razao_social
       FROM empresa_cliente
-      WHERE id_cliente = ?
+      WHERE id_cliente = ? AND cadastro_ativo=1
       LIMIT 1
     `;
 
@@ -223,7 +224,7 @@ router.get("/dashboard/empresa/:id/documentos", autenticarToken, contadorAtivo, 
           ) AS data_envio
 
         FROM cliente_tipo_documento ctd
-
+        JOIN empresa_cliente ativa ON ativa.id_cliente=ctd.id_cliente AND ativa.cadastro_ativo=1
         INNER JOIN tipo_documento td
           ON td.id_tipo_documento = ctd.id_tipo_documento
 
@@ -355,7 +356,7 @@ router.get("/dashboard/obrigacao/:id/empresas", autenticarToken, contadorAtivo, 
         FROM cliente_tipo_documento ctd
 
         INNER JOIN empresa_cliente ec
-          ON ec.id_cliente = ctd.id_cliente
+          ON ec.id_cliente = ctd.id_cliente AND ec.cadastro_ativo=1
 
         WHERE ctd.id_tipo_documento = ?
           AND ctd.ativo = 1
@@ -409,6 +410,7 @@ router.get("/dashboard/empresas-sem-vinculo", autenticarToken, contadorAtivo, (r
       LEFT JOIN cliente_tipo_documento ctd
         ON e.id_cliente = ctd.id_cliente
         AND ctd.ativo = 1
+      WHERE e.cadastro_ativo=1
       GROUP BY
         e.id_cliente,
         e.razao_social
@@ -472,6 +474,7 @@ router.get("/dashboard/obrigacoes", autenticarToken, contadorAtivo, (req, res) =
     INNER JOIN cliente_tipo_documento ctd
       ON ctd.id_tipo_documento = td.id_tipo_documento
       AND ctd.ativo = 1
+    JOIN empresa_cliente ativa ON ativa.id_cliente=ctd.id_cliente AND ativa.cadastro_ativo=1
 
     LEFT JOIN ${sync.sent} ed
       ON ed.id_cliente = ctd.id_cliente
@@ -504,7 +507,8 @@ router.get("/dashboard/competencias", autenticarToken, contadorAtivo, (req, res)
   const sql = `
     SELECT DISTINCT
       DATE_FORMAT(mes_referencia, '%Y-%m') AS competencia
-    FROM envio_documento
+    FROM envio_documento ed
+    JOIN empresa_cliente ec ON ec.id_cliente=ed.id_cliente AND ec.cadastro_ativo=1
     WHERE mes_referencia IS NOT NULL
     ORDER BY competencia DESC
   `;
