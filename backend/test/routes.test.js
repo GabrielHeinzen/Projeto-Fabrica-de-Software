@@ -95,6 +95,7 @@ test("a montagem da API mantém as rotas e os middlewares sem iniciar jobs", t =
     "GET /dashboard/empresas-sem-vinculo autenticarToken contadorAtivo",
     "GET /dashboard/obrigacao/:id/empresas autenticarToken contadorAtivo",
     "GET /dashboard/obrigacoes autenticarToken contadorAtivo",
+    "GET /dashboard/relatorio autenticarToken contadorAtivo",
     "GET /documentos autenticarToken contadorAtivo",
     "GET /documentos-recebidos autenticarToken contadorAtivo",
     "GET /documentos-recebidos/:envio/arquivo autenticarToken contadorAtivo",
@@ -145,7 +146,7 @@ test("a recuperação encerra sessões anteriores e aceita a nova versão", t =>
   assert.equal(acesso({ id: 1, versao: 1 }), 200);
 });
 
-test("dashboard e anexos omitem inativas, documentos recebidos preservam os arquivos",t=>{
+test("dashboard e anexos omitem inativas, documentos recebidos preservam os arquivos",async t=>{
   const {DatabaseSync}=require("node:sqlite");
   const db=new DatabaseSync(":memory:");
   t.after(()=>db.close());
@@ -182,8 +183,26 @@ test("dashboard e anexos omitem inativas, documentos recebidos preservam os arqu
   assert.equal(get("/dashboard/empresas-sem-vinculo").body.quantidade,0);
   assert.equal(get("/dashboard/competencias").body.length,0);
   assert.equal(get("/documentos-recebidos").body[0].razao_social,"Inativa");
+  api.pool.promise=()=>({query:async(sql,args)=>[db.prepare(sql).all(...args)]});
+  async function relatorio(filtros) {
+    const res={set(){},status(n){this.code=n;return this;},json(dados){this.body=dados;}};
+    await api.rotas.get("GET /dashboard/relatorio").at(-1)({query:{competencia:"2027-01",...filtros}},res);
+    return res;
+  }
+  assert.equal((await relatorio({empresa:"2"})).body.length,0);
+  assert.equal((await relatorio({situacao:"pendentes"})).body[0].empresa,"Ativa");
+  assert.equal((await relatorio({competencia:"2027-13"})).code,400);
+  assert.equal((await relatorio({empresa:["1"]})).code,400);
   db.exec("UPDATE empresa_cliente SET cadastro_ativo=1 WHERE id_cliente=2");
   assert.equal(get("/dashboard").body.total_enviados,1);
+  db.exec("INSERT INTO envio_documento VALUES(2,2,1,'2027-01-01','ENVIADO','drive:2','b.pdf','2027-01-03')");
+  const enviadas=(await relatorio({empresa:"2",obrigacao:"1",situacao:"enviadas"})).body;
+  assert.equal(enviadas.length,1);
+  assert.equal(enviadas[0].data,"2027-01-03");
+  db.exec("INSERT INTO anexo_drive_estado VALUES(2,'drive:2',1,0)");
+  assert.equal((await relatorio({empresa:"2"})).body[0].data,"2027-01-02");
+  db.exec("INSERT INTO anexo_drive_estado VALUES(1,'drive:1',1,0)");
+  assert.equal((await relatorio({situacao:"pendentes"})).body.length,2);
 });
 
 test("conta inativa perde acesso pelo login e pela sessão já emitida",async t=>{

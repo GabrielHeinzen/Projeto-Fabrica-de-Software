@@ -1,3 +1,4 @@
+import Configuracao from "../Relatorios/Configuracao";
 import { useEffect, useState } from "react";
 import logoIcon from "../../assets/IconeContabilidade.jpeg";
 import "../../Components/CadastroEmpresa/CadastroEmpresa.css";
@@ -410,6 +411,7 @@ export default function Dashboard({
                 </div>
               )}
             </div>
+            <div className="rel-acoes">
             <select
               className="dashboard-competencia"
               value={competencia}
@@ -439,6 +441,8 @@ export default function Dashboard({
                 })
               )}
             </select>
+            <Configuracao competencia={competencia} />
+            </div>
           </div>
         </section>
 
