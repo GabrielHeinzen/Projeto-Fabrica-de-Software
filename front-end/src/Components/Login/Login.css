@@ -100,3 +100,54 @@
 .register a:hover{
     text-decoration: underline;
 }
+.container .login-recuperar {
+    display: block;
+    width: fit-content;
+    height: auto;
+    margin: -16px 0 18px auto;
+    padding: 5px;
+    background: transparent;
+    color: white;
+    font-size: 15px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-shadow: 0 1px 4px #102a43;
+    box-shadow: none;
+}
+.container .login-recuperar:hover { background: #15324980; }
+.container .login-recuperar:focus-visible { outline: 2px solid white; }
+.login-aviso {
+    padding: 12px 14px;
+    margin-bottom: 16px;
+    border-radius: 10px;
+    background: #eef7f5;
+    color: #184b50;
+    line-height: 1.45;
+    text-shadow: none;
+}
+.recuperacao-card {
+    width: min(430px, 92vw);
+    margin: 24px auto;
+    padding: clamp(20px, 5vw, 36px);
+    border-radius: 18px;
+    color: #153249;
+    background: #fff;
+    box-shadow: 0 15px 48px #102a4333;
+}
+.recuperacao-card * { text-shadow: none; }
+.recuperacao-card > span { color: #215d61; font-weight: bold; letter-spacing: .16em; font-size: .82rem; }
+.recuperacao-card h1 { margin: 10px 0 16px; font-size: 1.7rem; }
+.recuperacao-card p { color: #526572; line-height: 1.5; }
+.recuperacao-card p[role="alert"] { color: #983b32; }
+.recuperacao-card form, .recuperacao-card label { display: grid; gap: 18px; }
+.recuperacao-card label { gap: 7px; font-weight: bold; }
+.recuperacao-card input, .recuperacao-card button {
+    width: 100%; min-width: 0; padding: 12px;
+    border: 1px solid #b9cdce; border-radius: 10px; font: inherit;
+}
+.recuperacao-card button {
+    background: #215d61; color: white; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+}
+.recuperacao-card button:disabled { opacity: .65; cursor: wait; }
+.recuperacao-card a { display: block; text-align: center; color: #215d61; margin-top: 18px; }

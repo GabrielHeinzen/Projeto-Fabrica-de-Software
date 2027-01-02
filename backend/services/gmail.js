@@ -11,14 +11,25 @@ function endereco(value) {
   return value;
 }
 
-function mensagem(from, { para, assunto, texto }) {
+function mensagem(from, { para, assunto, texto, html }) {
   const to = endereco(para);
   if (typeof assunto !== "string" || !assunto.trim() || /[\r\n]/.test(assunto) ||
       typeof texto !== "string" || !texto.trim()) throw Error("Mensagem inválida.");
   // Cada palavra MIME codificada precisa caber em 75 caracteres.
   const partes = assunto.match(/.{1,11}/gu);
   const titulo = partes.map(p => "=?UTF-8?B?" + Buffer.from(p).toString("base64") + "?=").join("\r\n ");
-  const corpo = Buffer.from(texto.replace(/\r?\n/g, "\r\n")).toString("base64").match(/.{1,76}/g);
+  const codificar = valor => Buffer.from(valor.replace(/\r?\n/g, "\r\n")).toString("base64").match(/.{1,76}/g);
+  const parte = (tipo, valor) => [
+    "Content-Type: text/" + tipo + "; charset=UTF-8",
+    "Content-Transfer-Encoding: base64", "", ...codificar(valor),
+  ];
+  const limite = "docorys-" + randomUUID();
+  const corpo = html ? [
+    'Content-Type: multipart/alternative; boundary="' + limite + '"', "",
+    "--" + limite, ...parte("plain", texto),
+    "--" + limite, ...parte("html", html),
+    "--" + limite + "--",
+  ] : parte("plain", texto);
   const mime = [
     "From: Docorys <" + from + ">",
     "To: " + to,
@@ -26,9 +37,7 @@ function mensagem(from, { para, assunto, texto }) {
     "Message-ID: <" + randomUUID() + "@" + from.split("@")[1] + ">",
     "Subject: " + titulo,
     "MIME-Version: 1.0",
-    "Content-Type: text/plain; charset=UTF-8",
-    "Content-Transfer-Encoding: base64",
-    "", ...corpo, "",
+    ...corpo, "",
   ].join("\r\n");
   return Buffer.from(mime).toString("base64url");
 }
