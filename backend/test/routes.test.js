@@ -50,7 +50,6 @@ function carregar(t, entry) {
     mysql2: { createPool() { pools++; return pool; } },
     multer: Object.assign(() => ({ single: () => (_req, _res, next) => next() }), {memoryStorage: () => ({})}),
     jsonwebtoken: {},
-    nodemailer: { createTransport: () => ({}) },
     "node-cron": { schedule(expr) { tarefas.push(expr); } },
   };
   const original = Module._load;
@@ -122,7 +121,7 @@ test("a montagem da API mantém as rotas e os middlewares sem iniciar jobs", t =
 test("a inicialização agenda prazos e sincronização uma vez", async t => {
   const api = carregar(t, "../index");
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(api.tarefas, ["0 0 * * *", "*/30 * * * *"]);
+  assert.deepEqual(api.tarefas, ["0 8-23 * * *", "*/30 * * * *"]);
   assert.equal(api.portas.length, 1);
 });
 
