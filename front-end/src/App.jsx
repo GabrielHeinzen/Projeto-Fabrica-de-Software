@@ -1,3 +1,4 @@
+import RedefinirSenha from './Components/Login/RedefinirSenha';
 import Informacoes from './Informacoes';
 import './App.css'
 import MeuPerfil from './Components/MeuPerfil/MeuPerfil';
@@ -49,10 +50,11 @@ function App() {
   const [perfilAberto, setPerfilAberto] = useState(false);
   const token = authUser?.token;
   const location = useLocation();
+  const redefinindo = location.pathname.toLowerCase() === '/redefinirsenha';
 
   // O backend é a fonte do perfil, inclusive para sessões anteriores à atualização.
   useEffect(() => {
-    if (!token) return;
+    if (!token || redefinindo) return;
     const controller = new AbortController();
     const atualizar = async () => {
       try {
@@ -79,7 +81,7 @@ function App() {
     atualizar();
     window.addEventListener('focus', atualizar);
     return () => { controller.abort(); window.removeEventListener('focus', atualizar); };
-  }, [token, location.pathname]);
+  }, [token, location.pathname, redefinindo]);
 
   const routeMap = {
     empresas: '/Minhas-Empresas',
@@ -112,14 +114,15 @@ function App() {
 
   return (
     <ToastProvider>
-      <div className={`app-root ${isAuthed ? 'app-root--authed' : 'app-root--login'}`}>
-        {isAuthed && perfilAberto && <MeuPerfil token={token} fechar={() => setPerfilAberto(false)}
+      <div className={`app-root ${isAuthed && !redefinindo ? 'app-root--authed' : 'app-root--login'}`}>
+        {!redefinindo && isAuthed && perfilAberto && <MeuPerfil token={token} fechar={() => setPerfilAberto(false)}
           atualizar={dados => {
             const atual = { ...authUser, ...dados };
             localStorage.setItem('authUser', JSON.stringify(atual));
             setAuthUser(atual);
           }} />}
         <Routes>
+          <Route path="/RedefinirSenha" element={<RedefinirSenha aoConcluir={handleLogout} />} />
           <Route path="/sobre" element={<Informacoes pagina="sobre" />} />
           <Route path="/privacidade" element={<Informacoes pagina="privacidade" />} />
           <Route path="/termos" element={<Informacoes pagina="termos" />} />

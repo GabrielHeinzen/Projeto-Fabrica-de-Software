@@ -66,7 +66,7 @@ function carregar(t, entry) {
     }
   });
   try { require(entry); } finally { mock.mock.restore(); }
-  return { rotas, duplicadas, tarefas, portas, consultas, pools };
+  return { rotas, duplicadas, tarefas, portas, consultas, pools, pool };
 }
 
 test("a montagem da API mantém as rotas e os middlewares sem iniciar jobs", t => {
@@ -110,6 +110,8 @@ test("a montagem da API mantém as rotas e os middlewares sem iniciar jobs", t =
     "POST /empresa/:id/documentos autenticarToken contadorAtivo validarUpload",
     "POST /login",
     "POST /register autenticarToken contadorAtivo administrador",
+    "POST /senha/redefinir",
+    "POST /senha/solicitar",
     "PUT /contador/:id autenticarToken contadorAtivo administrador",
     "PUT /documentos/:id autenticarToken contadorAtivo",
     "PUT /empresa/:id autenticarToken contadorAtivo",
@@ -122,4 +124,22 @@ test("a inicialização agenda prazos e sincronização uma vez", async t => {
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(api.tarefas, ["0 0 * * *", "*/30 * * * *"]);
   assert.equal(api.portas.length, 1);
+});
+
+test("a recuperação encerra sessões anteriores e aceita a nova versão", t => {
+  const api = carregar(t, "../app");
+  const validar = api.rotas.get("GET /meu-perfil")[1];
+  let versao = 0;
+  api.pool.query = (_, params, cb) => cb(null, [{ perfil: "FUNCIONARIO", versao }]);
+  function acesso(usuario) {
+    let status;
+    const res = { status(n) { status = n; return this; }, json() {} };
+    validar({ usuario }, res, () => { status = 200; });
+    return status;
+  }
+  assert.equal(acesso({ id: 1 }), 200);
+  versao++;
+  assert.equal(acesso({ id: 1 }), 401);
+  assert.equal(acesso({ id: 1, versao: 0 }), 401);
+  assert.equal(acesso({ id: 1, versao: 1 }), 200);
 });

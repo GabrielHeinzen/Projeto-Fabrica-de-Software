@@ -6,6 +6,8 @@ const db = require("./config/database");
 const iniciarPrazos = require("./jobs/prazos");
 const { prepararTabelas, driveSync } = require("./services/anexos");
 
+const { prepararRecuperacao } = require("./services/recuperacao");
+
 const PORT = process.env.PORT || 3001;
 
 async function iniciar() {
@@ -21,6 +23,7 @@ async function iniciar() {
   });
   iniciarPrazos();
   await prepararTabelas();
+  await prepararRecuperacao(db.promise());
 
   app.listen(PORT, () => {
     console.log(`Servidor rodando na porta ${PORT}`);
@@ -30,6 +33,6 @@ async function iniciar() {
 }
 
 iniciar().catch(err => {
-  console.error("Falha ao preparar tabelas do Drive. Verifique o banco e a permissão CREATE.", err.code);
+  console.error("Falha ao preparar tabelas do backend. Verifique o banco e a permissão CREATE.", err.code);
   process.exit(1);
 });

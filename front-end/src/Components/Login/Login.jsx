@@ -1,5 +1,5 @@
 import { FaUser, FaLock } from 'react-icons/fa';
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { useToast } from '../Toast/ToastProvider';
 import './Login.css';
 
@@ -8,6 +8,29 @@ function Login({ onLoginSuccess }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const { showToast } = useToast();
+
+  const emailRef = useRef(null);
+  const [enviando, setEnviando] = useState(false);
+  const [aviso, setAviso] = useState('');
+
+  async function recuperar() {
+    if (enviando || !emailRef.current.reportValidity()) return;
+    setEnviando(true);
+    setAviso('');
+    try {
+      const base = (import.meta.env.VITE_API_URL || 'http://localhost:3001').replace(/\/$/, '');
+      const res = await fetch(base + '/senha/solicitar', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: username.trim() }),
+      });
+      const dados = await res.json();
+      setAviso(dados.mensagem || 'Não foi possível solicitar o link.');
+    } catch {
+      setAviso('Não foi possível confirmar a solicitação. Confira o e-mail antes de tentar novamente.');
+    } finally {
+      setEnviando(false);
+    }
+  }
 
   const handleSubmit = async (event) => {
      // Evita o recarregamento da página ao enviar o formulário
@@ -29,11 +52,7 @@ function Login({ onLoginSuccess }) {
         })
       });
 
-      console.log(resposta);
-
       const dados = await resposta.json();
-
-      console.log(dados);
 
       if (dados.sucesso) {
         // Monta o objeto do usuário logado com nome, email e token JWT
@@ -84,9 +103,10 @@ function Login({ onLoginSuccess }) {
         <div className="input-field">
           <FaUser className="icon" />
           <input
+            ref={emailRef} required autoComplete="username" aria-label="E-mail cadastrado"
             type="email"
             placeholder="Email"
-            onChange={(e) => setUsername(e.target.value)}
+            onChange={(e) => { setUsername(e.target.value); setAviso(''); }}
           />
         </div>
 
@@ -94,6 +114,7 @@ function Login({ onLoginSuccess }) {
         <div className="input-field">
           <FaLock className="icon" />
           <input
+            required autoComplete="current-password" aria-label="Senha"
             type="password"
             placeholder="Senha"
             onChange={(e) => setPassword(e.target.value)}
@@ -101,6 +122,10 @@ function Login({ onLoginSuccess }) {
         </div>
 
 
+        <button type="button" className="login-recuperar" onClick={recuperar} disabled={enviando}>
+          {enviando ? 'Solicitando link…' : 'Esqueci minha senha'}
+        </button>
+        {aviso && <p role="status" className="login-aviso">{aviso}</p>}
         <button type="submit">Entrar</button>
 
       </form>
