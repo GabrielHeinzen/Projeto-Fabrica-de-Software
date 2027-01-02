@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import RedefinirSenha from './Components/Login/RedefinirSenha';
 import Informacoes from './Informacoes';
 import './App.css'
@@ -12,6 +13,8 @@ import Documentos from './Components/Documentos/Documentos';
 import AnexoDocumentos from './Components/AnexoDocumentos/AnexoDocumentos';
 import Dashboard from './Components/Dashboard/Dashboard_1';
 import DocumentosRecebidos from './Components/DocumentosRecebidos/DocumentosRecebidos'
+
+const Previa = lazy(() => import('./Components/Relatorios/Previa'));
 
 const loadStoredUser = () => {
   if (typeof window === 'undefined') {
@@ -122,6 +125,13 @@ function App() {
             setAuthUser(atual);
           }} />}
         <Routes>
+          <Route path="/Relatorio" element={
+            <RequireAuth authed={isAuthed}>
+              <Suspense fallback={<p>Preparando relatório…</p>}>
+                <Previa usuario={authUser?.name} />
+              </Suspense>
+            </RequireAuth>
+          } />
           <Route path="/RedefinirSenha" element={<RedefinirSenha aoConcluir={handleLogout} />} />
           <Route path="/sobre" element={<Informacoes pagina="sobre" />} />
           <Route path="/privacidade" element={<Informacoes pagina="privacidade" />} />

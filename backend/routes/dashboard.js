@@ -527,4 +527,38 @@ router.get("/dashboard/competencias", autenticarToken, contadorAtivo, (req, res)
   });
 });
 
+// Uma linha por vínculo ativo. A mesma subconsulta do painel consolida reenvios e lixeira.
+router.get("/dashboard/relatorio", autenticarToken, contadorAtivo, async (req,res) => {
+  res.set("Cache-Control","private, no-store");
+  const { competencia, empresa, obrigacao, situacao = "todas" } = req.query;
+  if (typeof competencia !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(competencia) ||
+      [empresa,obrigacao].some(id => id !== undefined &&
+        (typeof id !== "string" || !/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id)))) ||
+      !["todas","enviadas","pendentes"].includes(situacao))
+    return res.status(400).json({ mensagem: "Confira a competência e os filtros." });
+
+  const filtros = ["v.ativo=1"];
+  const params = [competencia+"-01"];
+  if (empresa) { filtros.push("c.id_cliente=?"); params.push(empresa); }
+  if (obrigacao) { filtros.push("t.id_tipo_documento=?"); params.push(obrigacao); }
+  if (situacao === "enviadas") filtros.push("s.id_envio IS NOT NULL");
+  if (situacao === "pendentes") filtros.push("s.id_envio IS NULL");
+  try {
+    const [linhas] = await db.promise().query(`
+      SELECT c.id_cliente, c.razao_social AS empresa, t.id_tipo_documento, t.nome AS obrigacao,
+        CASE WHEN s.id_envio IS NULL THEN 0 ELSE 1 END AS enviada,
+        DATE_FORMAT(e.data_envio,'%Y-%m-%d') AS data
+      FROM cliente_tipo_documento v
+      JOIN empresa_cliente c ON c.id_cliente=v.id_cliente AND c.cadastro_ativo=1
+      JOIN tipo_documento t ON t.id_tipo_documento=v.id_tipo_documento
+      LEFT JOIN ${sync.sent} s ON s.id_cliente=v.id_cliente AND s.id_tipo_documento=v.id_tipo_documento
+      LEFT JOIN envio_documento e ON e.id_envio=s.id_envio
+      WHERE ${filtros.join(" AND ")}
+      ORDER BY c.razao_social,c.id_cliente,t.nome,t.id_tipo_documento`,params);
+    return res.json(linhas);
+  } catch {
+    return res.status(500).json({ mensagem: "Não foi possível consultar as obrigações." });
+  }
+});
+
 module.exports = router;
